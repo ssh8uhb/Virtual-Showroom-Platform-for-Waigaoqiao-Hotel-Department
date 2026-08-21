@@ -1,0 +1,38 @@
+[
+  {
+    "instances": 3,
+    "skippedHidden": 0,
+    "skippedDefs": 0,
+    "nodes": 14,
+    "meshes": 7,
+    "materials": 6,
+    "textures": 5,
+    "bytes": 176440,
+    "seconds": 0.1,
+    "file": "家具_座椅组合_木质椅子.skp"
+  },
+  {
+    "instances": 23,
+    "skippedHidden": 0,
+    "skippedDefs": 0,
+    "nodes": 49,
+    "meshes": 20,
+    "materials": 14,
+    "textures": 8,
+    "bytes": 8447764,
+    "seconds": 3.5,
+    "file": "家具_座椅组合_软垫椅子.skp"
+  },
+  {
+    "instances": 31,
+    "skippedHidden": 0,
+    "skippedDefs": 0,
+    "nodes": 56,
+    "meshes": 18,
+    "materials": 13,
+    "textures": 8,
+    "bytes": 6003528,
+    "seconds": 7.5,
+    "file": "家具_桌椅组合_硬垫椅子.skp"
+  }
+]

@@ -1,0 +1,54 @@
+/* ============================================================
+ * B 端白灰蓝设计规范（Ant Design）
+ * 背景 #F0F2F5 / 内容 #FFFFFF / 边框 #E5E6EB / 主色 #1890FF
+ * ============================================================ */
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.5;
+  background: #F0F2F5;
+  color: #4E5969;
+  overflow: hidden;
+}
+
+/* 3D 视口 */
+#glCanvas { display: block; width: 100%; height: 100%; cursor: grab; background: #FFFFFF; }
+#glCanvas.dragging { cursor: grabbing; }
+
+#viewHint {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  background: rgba(29,33,41,.72); color: #fff; font-size: 12px;
+  padding: 5px 14px; border-radius: 4px; pointer-events: none; z-index: 6;
+  white-space: nowrap;
+}
+
+#itemBubble {
+  position: absolute; z-index: 8; pointer-events: none;
+  background: #FFFFFF; border: 1px solid #D9D9D9;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.10);
+  border-radius: 4px; padding: 8px 12px; font-size: 12px; max-width: 280px;
+}
+#itemBubble .b-name { font-weight: 600; color: #1D2129; }
+#itemBubble .b-sub { color: #4E5969; margin-top: 2px; }
+#itemBubble .b-rule { margin-top: 4px; color: #1890FF; }
+#itemBubble .b-rule.warn { color: #FAAD14; }
+#itemBubble .b-rule.err { color: #F5222D; }
+
+/* 表格斑马纹（规范要求） */
+.antd-zebra td { background: #F5F7FA; }
+
+/* 面板区滚动条 */
+.panel-scroll::-webkit-scrollbar { width: 6px; }
+.panel-scroll::-webkit-scrollbar-thumb { background: #D9D9D9; border-radius: 3px; }
+
+/* 构件卡片选中态 */
+.comp-item.selected { border-color: #1890FF !important; background: #F0F7FF !important; }
+
+/* 墙顶地面板卡片 */
+.surface-card.selected { border-color: #1890FF; box-shadow: 0 0 0 1px #1890FF inset; }
+
+/* 迷你平面图 */
+#miniCanvas { width: 100%; display: block; border-radius: 2px; background: #FFFFFF; }

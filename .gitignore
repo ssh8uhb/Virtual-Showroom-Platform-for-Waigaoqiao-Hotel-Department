@@ -1,0 +1,13 @@
+# 依赖目录
+node_modules/
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 临时文件
+临时文件/
+
+# POC 生成产物（可随时由脚本重新生成）
+POC/.poc_build/outputs/
+POC/.poc_build/scene_thumbnails/

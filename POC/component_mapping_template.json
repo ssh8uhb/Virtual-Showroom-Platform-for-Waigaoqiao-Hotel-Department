@@ -1,0 +1,53 @@
+{
+  "说明": "把 SketchUp 组件名/定义名映射到 POC 构件库 ID。构件库 ID 见 POC/演示/data.js 的 DATA.components（bed-king / bed-single / sofa-2 / sofa-3 / sofa-corner / table-coffee / desk / chair / wardrobe / nightstand / tv-console / toilet / basin / shower / bathtub / rug / curtain / lamp-floor / lamp-pendant / picture / plant / floor-wood / floor-carpet / floor-marble / wall-wallpaper / wall-wood / ceiling-paint / ceiling-wood）。",
+  "映射": [
+    {
+      "组件名": "家具_取餐台_1800x900x750",
+      "构件库ID": "table-coffee",
+      "品类": "furniture",
+      "备注": "取餐台映射为茶几做演示，后续可新增取餐台构件"
+    },
+    {
+      "组件名": "家具_餐桌_2000x1000x750",
+      "构件库ID": "desk",
+      "品类": "furniture",
+      "备注": ""
+    },
+    {
+      "组件名": "家具_沙发_三人_2100x900x860",
+      "构件库ID": "sofa-3",
+      "品类": "furniture",
+      "备注": ""
+    },
+    {
+      "组件名": "家具_床_双人_2000x1800x500",
+      "构件库ID": "bed-king",
+      "品类": "furniture",
+      "备注": ""
+    },
+    {
+      "组件名": "洁具_坐便器_360x660x750",
+      "构件库ID": "toilet",
+      "品类": "sanitary",
+      "备注": ""
+    },
+    {
+      "组件名": "洁具_洗手盆_单盆_500x450",
+      "构件库ID": "basin",
+      "品类": "sanitary",
+      "备注": ""
+    },
+    {
+      "组件名": "软装_吊灯_D400",
+      "构件库ID": "lamp-pendant",
+      "品类": "soft",
+      "备注": ""
+    },
+    {
+      "组件名": "软装_窗帘_宽2400x高2800",
+      "构件库ID": "curtain",
+      "品类": "soft",
+      "备注": ""
+    }
+  ]
+}
