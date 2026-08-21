@@ -141,11 +141,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Test_001.skp -> GLB 转换")
     parser.add_argument("--flat", action="store_true", help="使用旧版平铺导出（默认节点化导出）")
     parser.add_argument("--skip-def", action="append", default=[], help="排除的定义名（可重复）")
+    parser.add_argument("--src", default=SRC, help="源 .skp 路径（默认 Test_001.skp）")
     args = parser.parse_args()
     t0 = time.time()
     log(f"start {time.strftime('%Y-%m-%d %H:%M:%S')}")
 
-    cam = extract_camera(SRC, "效果图角度")
+    cam = extract_camera(args.src, "效果图角度")
     # SketchUp 二进制内的相机数据使用其内部单位（英寸），需换算为毫米
     cam["eye_mm"] = inches_to_mm(cam["eye_mm"])
     cam["target_mm"] = inches_to_mm(cam["target_mm"])
@@ -161,7 +162,7 @@ def main() -> None:
     log(f"camera -> {OUT_CAM}")
 
     from openskp import SkpFile
-    skp = SkpFile.open(SRC)
+    skp = SkpFile.open(args.src)
     model = skp.parse()
     log(f"parsed in {time.time() - t0:.1f}s ({model.version}, {model.units})")
     if args.flat:

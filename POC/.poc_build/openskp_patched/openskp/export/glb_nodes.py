@@ -385,7 +385,10 @@ def export(
         if layer in skip_layers:
             return None
         inst_matrix = inst.get("matrix") or IDENTITY
-        node_matrix = _core.multiply_matrices(parent_matrix, inst_matrix)
+        # 节点矩阵 = 实例自身的【局部】矩阵：glTF 渲染时会按层级自动合成父级变换。
+        # 若传入“父×子”的合成矩阵，嵌套实例会被父级变换重复叠加（双重应用），
+        # 导致深层构件飞散到数百米外（实测总包围盒 945m，平铺导出仅 51m）。
+        node_matrix = inst_matrix
         world_matrix = _core.multiply_matrices(parent_world, inst_matrix)
         raw_name = inst.get("name") or f"Component_{ref_idx}"
         name_counter[raw_name] = name_counter.get(raw_name, 0) + 1
@@ -414,7 +417,7 @@ def export(
             "name": raw_name,
             "definitionName": dname,
             "layer": layer,
-            "matrix": [round(x, 4) for x in to_gltf_matrix(node_matrix)],
+            "matrix": [round(x, 4) for x in to_gltf_matrix(world_matrix)],
             "bboxMinMm": [round(x, 1) for x in wlo],
             "bboxMaxMm": [round(x, 1) for x in whi],
         })

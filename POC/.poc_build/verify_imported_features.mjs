@@ -35,13 +35,14 @@ report.base = await page.evaluate(() => {
   return { ...st, foundQt: found.length, sample: found[0] || null };
 });
 
-/* 1. 选择构件（软垫椅子，在替换范围内 -> 应进入二级详情） */
-const instId = (await page.evaluate(() => window.__POC_APP__.findImportedInstances("家具_座椅组合_软垫椅子")[0])).instanceId;
+/* 1. 选择构件（取餐台 -> 应匹配餐桌/茶几类候选） */
+const instId = report.base.sample.instanceId;
 await page.evaluate((id) => window.__POC_APP__.selectImportedComponent(id), instId);
 await page.waitForTimeout(300);
 report.selected = await page.evaluate(() => ({
   sel: window.__POC_APP__.getState().importedSelection,
-  level2Shown: document.body.innerText.includes("当前构件") && document.body.innerText.includes("尺寸序列"),
+  panelHasReplace: document.body.innerText.includes("可替换方案（构件库）"),
+  panelHasTable: document.body.innerText.includes("茶几"),
 }));
 await page.screenshot({ path: `${dir}/feat_01_selected.png` });
 
@@ -117,7 +118,7 @@ report.material = await page.evaluate(() => {
 });
 await page.screenshot({ path: `${dir}/feat_03_material.png` });
 
-/* 7. 真实点击选择（从视口中心射线找可见构件，再点击验证） */
+/* 7. 真实点击选择（在视口内找一处可见构件，再点击验证） */
 await page.evaluate(() => window.__POC_APP__.closePanel());
 await page.waitForTimeout(200);
 const pt = await page.evaluate(() => {
@@ -126,16 +127,20 @@ const pt = await page.evaluate(() => {
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
   const ray = new THREE.Raycaster();
-  const ndc = new THREE.Vector2(
-    ((cx - rect.left) / rect.width) * 2 - 1,
-    -((cy - rect.top) / rect.height) * 2 + 1
-  );
-  ray.setFromCamera(ndc, api.camera);
-  const hits = ray.intersectObjects(api.gltfRoot.children, true);
-  if (!hits.length) return null;
-  let node = hits[0].object;
-  while (node && !node.userData.isComponent) node = node.parent;
-  return { x: cx, y: cy, expectId: node ? node.userData.instanceId : null, hitName: hits[0].object.name };
+  // 中心 + 四周偏移，逐点尝试命中构件
+  const offsets = [[0, 0], [0.25, 0.2], [-0.25, 0.2], [0.25, -0.2], [-0.25, -0.2], [0, 0.35], [0, -0.35]];
+  for (const [ox, oy] of offsets) {
+    const x = cx + ox * rect.width;
+    const y = cy + oy * rect.height;
+    const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
+    ray.setFromCamera(ndc, api.camera);
+    const hits = ray.intersectObjects(api.gltfRoot.children, true);
+    if (!hits.length) continue;
+    let node = hits[0].object;
+    while (node && !node.userData.isComponent) node = node.parent;
+    if (node) return { x, y, expectId: node.userData.instanceId, hitName: hits[0].object.name };
+  }
+  return null;
 });
 if (pt && pt.expectId) {
   await page.mouse.click(pt.x, pt.y);

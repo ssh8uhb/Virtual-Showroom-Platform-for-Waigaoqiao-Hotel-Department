@@ -481,57 +481,6 @@ DATA.scenes = {
 /* ---------------- 工具 ---------------- */
 DATA.clone = (o) => JSON.parse(JSON.stringify(o));
 
-/* ---------------- 导入模型构件规格（草拟数据，客户定价后可替换） ---------------- */
-/* key 对应 SU 组件定义名；sizeSeries 的 L/W/H 为米；价格按尺寸档位草拟 */
-DATA.librarySpecs = {
-  "家具_座椅组合_软垫椅子": {
-    name: "软垫椅子", unit: "件", kind: "model",
-    sizeSeries: {
-      S: { name: "1.8m 紧凑", L: 1.8, W: 0.8, H: 0.85, price: 1500 },
-      M: { name: "2.1m 标准", L: 2.1, W: 0.85, H: 0.9, price: 1900 },
-      L: { name: "2.4m 加长", L: 2.4, W: 0.9, H: 0.95, price: 2300 },
-    },
-    costSplit: { material: 0.6, labor: 0.25, transport: 0.15 },
-  },
-  "家具_桌椅组合_硬垫椅子": {
-    name: "硬垫椅子", unit: "件", kind: "model",
-    sizeSeries: {
-      S: { name: "1.8m 紧凑", L: 1.8, W: 0.8, H: 0.85, price: 1400 },
-      M: { name: "2.1m 标准", L: 2.1, W: 0.85, H: 0.9, price: 1750 },
-      L: { name: "2.4m 加长", L: 2.4, W: 0.9, H: 0.95, price: 2100 },
-    },
-    costSplit: { material: 0.6, labor: 0.25, transport: 0.15 },
-  },
-  "家具_座椅组合_木质椅子": {
-    name: "木质椅子", unit: "件", kind: "model",
-    sizeSeries: {
-      S: { name: "1.8m 紧凑", L: 1.8, W: 0.75, H: 0.8, price: 1200 },
-      M: { name: "2.1m 标准", L: 2.1, W: 0.8, H: 0.85, price: 1500 },
-      L: { name: "2.4m 加长", L: 2.4, W: 0.85, H: 0.9, price: 1800 },
-    },
-    costSplit: { material: 0.6, labor: 0.25, transport: 0.15 },
-  },
-  "墙顶地_地面_拼花地板": {
-    name: "拼花地板", unit: "㎡", kind: "material",
-    sizeSeries: {
-      S: { name: "标准铺装", price: 180 },
-      M: { name: "加厚拼花", price: 260 },
-      L: { name: "豪华拼花", price: 380 },
-    },
-    costSplit: { material: 0.7, labor: 0.2, transport: 0.1 },
-  },
-  "墙顶地_地面_大理石": {
-    name: "大理石地面", unit: "㎡", kind: "material",
-    sizeSeries: {
-      S: { name: "标准石材", price: 320 },
-      M: { name: "进口石材", price: 520 },
-      L: { name: "定制拼花", price: 780 },
-    },
-    costSplit: { material: 0.7, labor: 0.2, transport: 0.1 },
-  },
-};
-
-DATA.getLibrarySpec = (key) => DATA.librarySpecs[key] || null;
 
 DATA.findItem = (scene, id) => scene.items.find((it) => it.id === id);
 DATA.nextItemId = (scene) => {
