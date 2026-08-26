@@ -31,6 +31,43 @@ DATA.texLibrary = {
   teak:     { name: "柚木",       kind: "wood",   base: "#9A6B45", line: "#7E5636" },
 };
 
+/* ---------------- 材质替换（POC） ----------------
+ * materialReplaceList: 对应《材质替换列表.txt》，按 SU 组件定义名匹配，
+ *   仅列表内的墙顶地构件在 POC 阶段提供材质替换。
+ * finishUnitPrice:     墙顶地构件单价草拟（元/㎡），后续由客户定价替换。
+ * groundMaterials:     取自「FIles/意向图片/材质库/地面」的可替换地面材质，
+ *   图片已复制到 POC/演示/材质库/地面/，保证双击 index.html 也能加载。
+ */
+DATA.materialReplaceList = [
+  "墙顶地_地面_拼花地板",
+  "墙顶地_地面_大理石",
+];
+
+DATA.finishUnitPrice = {
+  "墙顶地_地面_拼花地板": 288,
+  "墙顶地_地面_大理石": 368,
+  "中岛天花": 198,
+};
+
+/* 材质面板卡片图片：当前材质贴图（取代 3D 构件缩略图）。
+ * 图片取自「FIles/意向图片/材质库/地面」，已复制到 POC/演示/材质库/地面/；
+ * 未列出的构件（如中岛天花）暂用 3D 缩略图兜底。 */
+DATA.finishTextures = {
+  "墙顶地_地面_大理石": "材质库/地面/大理石.png",
+  "墙顶地_地面_拼花地板": "材质库/地面/拼花地板.png",
+};
+
+DATA.groundMaterials = [
+  { id: "floor-herringbone-walnut", file: "材质库/地面/04f1813c1fd1d988823a8b5ecdd4c88c.jpeg", name: "胡桃木拼花地板", kind: "wood",  price: 328, desc: "深色实木拼花 · 哑光" },
+  { id: "floor-grey-oak",            file: "材质库/地面/af28536ba6a320fe9151219712c919d3.jpeg", name: "浅灰色木纹地板", kind: "wood",  price: 228, desc: "灰橡木纹 · 哑光" },
+  { id: "floor-marble-light",        file: "材质库/地面/5b6e65dbe50b372d89a570ac87a338ba.jpeg", name: "浅灰色大理石瓷砖", kind: "stone", price: 268, desc: "云灰石纹理 · 柔光" },
+  { id: "floor-marble-grey",         file: "材质库/地面/9485c0171d3c18edb0a983c17757b1e3.jpeg", name: "灰色大理石纹地砖", kind: "stone", price: 298, desc: "连纹大理石 · 哑光" },
+  { id: "floor-tile-beige",          file: "材质库/地面/016c26e9700f508e23c3e67000ced237.jpg",  name: "米灰色仿古地砖", kind: "stone", price: 168, desc: "仿石灰岩纹理 · 哑光" },
+  { id: "floor-tile-grey",           file: "材质库/地面/8f835f6bb93b59c4c796ddd7c6659c1e.jpeg", name: "灰色仿古地砖", kind: "stone", price: 158, desc: "水泥质感方砖 · 哑光" },
+].map((g) => Object.assign({}, g, {
+  img: (window.POC_GROUND_TEXTURES || {})[g.id] || g.file,
+}));
+
 /* ---------------- 构件库 ---------------- */
 /* sizeSeries: 尺寸序列（key 为 S/M/L）
  * model.type 对应 render3d.js 中的几何生成函数
