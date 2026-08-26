@@ -68,3 +68,8 @@ camera -> D:\Work\Project\20260807_外高桥造船酒店内装项目\POC\演示\
 parsed in 30.2s ({24.0.594}, Millimeter)
 node-gltf stats: {"instances": 1653, "skippedHidden": 1, "skippedDefs": 0, "nodes": 3512, "meshes": 407, "materials": 116, "textures": 66, "bytes": 54149828, "seconds": 53.3}
 glb -> D:\Work\Project\20260807_外高桥造船酒店内装项目\POC\演示\models\Test_001.glb (51.6 MB) in 83.5s stats={'instances': 1653, 'skippedHidden': 1, 'skippedDefs': 0, 'nodes': 3512, 'meshes': 407, 'materials': 116, 'textures': 66, 'bytes': 54149828, 'seconds': 53.3}
+start 2026-08-25 23:34:31
+camera -> D:\Work\Project\20260807_外高桥造船酒店内装项目\POC\演示\models\Test_001_camera.json
+parsed in 28.4s ({24.0.594}, Millimeter)
+node-gltf stats: {"instances": 1742, "skippedHidden": 1, "skippedDefs": 0, "nodes": 3646, "meshes": 416, "materials": 123, "textures": 72, "bytes": 54758292, "seconds": 66.2}
+glb -> D:\Work\Project\20260807_外高桥造船酒店内装项目\POC\演示\models\Test_001.glb (52.2 MB) in 94.6s stats={'instances': 1742, 'skippedHidden': 1, 'skippedDefs': 0, 'nodes': 3646, 'meshes': 416, 'materials': 123, 'textures': 72, 'bytes': 54758292, 'seconds': 66.2}
