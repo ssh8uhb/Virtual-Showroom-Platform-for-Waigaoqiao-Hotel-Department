@@ -11,3 +11,10 @@ __pycache__/
 # POC 生成产物（可随时由脚本重新生成）
 POC/.poc_build/outputs/
 POC/.poc_build/scene_thumbnails/
+
+# 临时下载的 DWG→DXF 转换工具（不在仓库中保存）
+POC/.poc_build/tools/
+
+# CAD 锁文件
+*.dwl
+*.dwl2

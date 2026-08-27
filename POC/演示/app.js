@@ -259,19 +259,34 @@
   function selectImportedComponent(instanceId) {
     const info = state.importedComponents && state.importedComponents.get(instanceId);
     if (!info || !threeApi) return;
-    const meshes = [];
-    info.group.traverse((o) => { if (o.isMesh) meshes.push(o); });
-    highlightImportedMeshes(meshes);
-    state.importedSelection = { type: "component", instanceId, name: info.name, definitionName: info.definitionName, layer: info.layer };
-    openTool("component", true);
-    const cat = buildModelCatalog().find((c) => c.instances.some((x) => x.instanceId === instanceId));
-    if (cat) {
-      state.modelNav = { level: "detail", filter: state.modelNav ? state.modelNav.filter : "all", defName: cat.key, instanceId, drawer: false };
-    } else {
-      state.modelNav = { level: "list", filter: "all", defName: null, instanceId: null, drawer: false };
+    const def = info.definitionName || info.name;
+    // 统一路由：墙顶地 → 材质面板二级；家具/虚拟组件 → 模型面板二级；
+    // 不在任何面板中的构件 → 无任何反应（不打开面板、不高亮、不改变当前状态）。
+    if (isFinishDefName(def)) {
+      const meshes = [];
+      info.group.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      highlightImportedMeshes(meshes);
+      state.importedSelection = { type: "component", instanceId, name: info.name, definitionName: info.definitionName, layer: info.layer };
+      openTool("finish", true);
+      state.finishNav = { level: "detail", filter: state.finishNav ? state.finishNav.filter : "all", defName: def, instanceId, drawer: false };
+      log(`选中墙顶地构件：${def}（${info.name}）`);
+      uiTick();
+      return;
     }
-    log(`选中导入构件：${info.name}${info.definitionName && info.definitionName !== info.name ? `（${info.definitionName}）` : ""}`);
-    uiTick();
+    const cat = modelCategoryOf(def) || modelCategoryOf(info.name);
+    if (cat) {
+      const entry = buildModelCatalog().find((c) => c.instances.some((x) => x.instanceId === instanceId));
+      const meshes = [];
+      info.group.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      highlightImportedMeshes(meshes);
+      state.importedSelection = { type: "component", instanceId, name: info.name, definitionName: info.definitionName, layer: info.layer };
+      openTool("component", true);
+      state.modelNav = { level: "detail", filter: state.modelNav ? state.modelNav.filter : "all", defName: entry ? entry.key : cat, instanceId, drawer: false };
+      log(`选中家具构件：${def}（${info.name}）`);
+      uiTick();
+      return;
+    }
+    // 库外构件：无反应
   }
 
   function selectImportedMaterial(materialGroupId, hitMesh) {
@@ -1159,6 +1174,7 @@
     }
     applyLights();
     if (id === "ambient") applyThreeLights();
+    uiTick();
   }
 
   /* ================= 构件替换 ================= */
@@ -1436,6 +1452,110 @@
     toast("二维图已导出", "PNG 已下载（生产环境输出 DWG）");
   }
 
+  /* ================= CAD 平面图（浏览器生成 DXF） ================= */
+  const PLAN_FLOOR_DEFS = ["墙顶地_地面_拼花地板", "墙顶地_地面_大理石"];
+  const PLAN_SEAT_DEFS = ["家具_座椅组合_软垫椅子", "家具_桌椅组合_硬垫椅子", "家具_座椅组合_木质椅子"];
+
+  function collectPlanData() {
+    if (!threeApi || !state.importedComponents) return null;
+    threeApi.gltfRoot.updateWorldMatrix(true, false);
+    const v = new THREE.Vector3();
+    const pos = new THREE.Vector3(), quat = new THREE.Quaternion();
+    const samplePts = (group, local) => {
+      group.updateWorldMatrix(true, false);
+      group.matrixWorld.decompose(pos, quat, new THREE.Vector3());
+      const qInv = quat.clone().invert();
+      const pts = [];
+      group.traverse((o) => {
+        if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+        const attr = o.geometry.attributes.position;
+        const step = Math.max(1, Math.floor(attr.count / 400));
+        for (let n = 0; n < attr.count; n += step) {
+          v.fromBufferAttribute(attr, n);
+          if (local) v.applyMatrix4(o.matrixWorld).sub(pos).applyQuaternion(qInv);
+          else v.applyMatrix4(o.matrixWorld);
+          pts.push([v.x * 1000, v.z * 1000]);
+        }
+      });
+      return POC.dxf.convexHull2D(pts);
+    };
+    const yawOf = (group) => {
+      group.updateWorldMatrix(true, false);
+      const q = new THREE.Quaternion();
+      group.matrixWorld.decompose(new THREE.Vector3(), q, new THREE.Vector3());
+      return new THREE.Euler().setFromQuaternion(q, "YXZ").y;
+    };
+
+    const floors = [];
+    const finish = buildFinishCatalog();
+    for (const def of PLAN_FLOOR_DEFS) {
+      const e = finish.find((c) => c.defName === def);
+      if (!e) continue;
+      for (const inst of e.instances) {
+        floors.push({ name: def, outline: samplePts(inst.group, false) });
+      }
+    }
+
+    const blocks = [], inserts = [];
+    const catalog = buildModelCatalog();
+    const dwgBlocks = window.POC_DWG_BLOCKS || {};
+    const SEAT_BLOCK_KEYS = {
+      "家具_座椅组合_软垫椅子": "CHAIR-SOFT",
+      "家具_桌椅组合_硬垫椅子": "CHAIR-HARD",
+      "家具_座椅组合_木质椅子": "CHAIR-WOOD",
+    };
+    for (const def of PLAN_SEAT_DEFS) {
+      const e = catalog.find((c) => c.key === def);
+      if (!e || !e.instances.length) continue;
+      const src = dwgBlocks[SEAT_BLOCK_KEYS[def]];
+      if (src && Array.isArray(src.segs) && src.segs.length) {
+        blocks.push({ name: def, segs: src.segs });
+      } else {
+        blocks.push({ name: def, outline: samplePts(e.instances[0].group, true) });
+      }
+      for (const inst of e.instances) {
+        const wp = new THREE.Vector3();
+        inst.group.updateWorldMatrix(true, false);
+        inst.group.matrixWorld.decompose(wp, new THREE.Quaternion(), new THREE.Vector3());
+        const yawDeg = (yawOf(inst.group) * 180) / Math.PI;
+        const rot = (((180 - yawDeg) % 360) + 360) % 360;
+        inserts.push({
+          block: def,
+          x: wp.x * 1000,
+          y: wp.z * 1000,
+          rot,
+        });
+      }
+    }
+    return { floors, blocks, inserts };
+  }
+
+  function exportPlanDxf() {
+    if (state.renderMode !== "imported" || !threeApi || !state.importedComponents) {
+      toast("请先加载模型", "导入 Test_001 后可导出 CAD 平面图", "warn");
+      return;
+    }
+    try {
+      const data = collectPlanData();
+      if (!data || (!data.floors.length && !data.inserts.length)) {
+        toast("无可用构件", "当前模型没有可导出的地面/家具构件", "warn");
+        return;
+      }
+      const text = POC.dxf.buildPlanDXF(data);
+      // 通过本地服务同时保存到 POC/演示/导出文件（file:// 下跳过，仅下载）
+      if (location.protocol === "http:" || location.protocol === "https:") {
+        fetch("api/export-dxf-save", { method: "POST", body: text })
+          .then(() => log("CAD 平面图已保存到导出文件目录"))
+          .catch(() => {});
+      }
+      download(new Blob([text], { type: "application/dxf" }), "Test_001_平面图.dxf");
+      log(`导出 CAD 平面图：地面 ${data.floors.length} 块，家具 ${data.inserts.length} 个`);
+      toast("CAD 平面图已生成", "Test_001_平面图.dxf");
+    } catch (e) {
+      toast("导出失败", e.message || String(e), "err");
+    }
+  }
+
   function download(blob, name) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -1500,6 +1620,7 @@
     const gltfRoot = new THREE.Group();
     scene.add(gltfRoot);
     const raycaster = new THREE.Raycaster();
+    raycaster.near = 0.05; // 跳过相机近处的退化命中（如正对相机的平板构件）
     const mouse = new THREE.Vector2();
 
     function fitCamera(obj) {
@@ -1537,38 +1658,20 @@
       const hits = raycaster.intersectObjects(gltfRoot.children, true);
       if (!hits.length) { clearImportedSelection(); return; }
       const hit = hits[0].object;
-      if (state.activeTool === "finish") {
-        // 材质模式：命中墙顶地构件 → 打开材质面板二级并定位该实例
-        const instId = hit.userData && hit.userData.componentInstanceId;
-        const info = instId && state.importedComponents && state.importedComponents.get(instId);
-        const def = info && info.definitionName;
-        if (info && def && isFinishDefName(def)) {
-          const meshes = [];
-          info.group.traverse((o) => { if (o.isMesh) meshes.push(o); });
-          highlightImportedMeshes(meshes);
-          state.importedSelection = { type: "component", instanceId: instId, name: info.name, definitionName: def, layer: info.layer };
-          openTool("finish", true);
-          state.finishNav = { level: "detail", filter: state.finishNav ? state.finishNav.filter : "all", defName: def, instanceId: instId, drawer: false };
-          log(`选中墙顶地构件：${def}（${info.name}）`);
-          uiTick();
-          return;
-        }
-        clearImportedSelection();
+      // 统一路由：沿父链找组件实例节点 → 按构件类型打开对应面板二级
+      let node = hit;
+      while (node && node !== gltfRoot && !node.userData.isComponent) node = node.parent;
+      // 嵌套实例（如桌椅组合内部的 Circle/Table 子件）向上取最外层放置实例
+      while (node && node.parent && node.parent !== gltfRoot && node.parent.userData.isComponent) node = node.parent;
+      if (!node || node === gltfRoot || !node.userData.instanceId) {
+        // 旧版平铺 GLB（无组件节点）：退回按节点名选择
+        clearImportedHighlight();
+        highlightImportedMeshes([hit]);
+        state.importedSelection = { type: "node", name: hit.name || "未命名构件" };
+        uiTick();
         return;
-      } else {
-        // 构件模式：选中最近的组件实例节点
-        let node = hit;
-        while (node && node !== gltfRoot && !node.userData.isComponent) node = node.parent;
-        if (!node || node === gltfRoot || !node.userData.instanceId) {
-          // 旧版平铺 GLB（无组件节点）：退回按节点名选择
-          clearImportedHighlight();
-          highlightImportedMeshes([hit]);
-          state.importedSelection = { type: "node", name: hit.name || "未命名构件" };
-          uiTick();
-          return;
-        }
-        selectImportedComponent(node.userData.instanceId);
       }
+      selectImportedComponent(node.userData.instanceId);
     }
     renderer.domElement.addEventListener("click", onPointer);
 
@@ -2061,8 +2164,15 @@
 
   function FinishPanel() {
     const imported = state.renderMode === "imported";
+    const selId = state.importedSelection && state.importedSelection.type === "component" ? state.importedSelection.instanceId : null;
+    const finishNav = state.finishNav || { level: "list", filter: "all", defName: null, instanceId: null, drawer: false };
+    useEffect(() => {
+      if (!selId) return;
+      const card = document.querySelector(".panel-scroll .pl-card.selected");
+      if (card) card.scrollIntoView({ block: "nearest" });
+    }, [selId, finishNav.level, finishNav.defName]);
     if (imported) {
-      const nav = state.finishNav || { level: "list", filter: "all", defName: null, instanceId: null, drawer: false };
+      const nav = finishNav;
       const catalog = buildFinishCatalog();
       const FILTERS = [
         { key: "all", label: "全部" },
@@ -2092,7 +2202,7 @@
                       .map((c) => {
                         const replacedCount = c.instances.filter((x) => state.importedInstanceMaterialApps[x.instanceId]).length;
                         return h(Card, {
-                          key: c.defName, size: "small", hoverable: true,
+                          key: c.defName, size: "small", hoverable: true, className: "pl-card",
                           onClick: () => openFinishDetail(c.defName),
                           style: { cursor: "pointer" },
                         },
@@ -2124,7 +2234,7 @@
                   h("span", { style: { fontSize: 12, color: "#86909C", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
                     `${finishCategoryName(def.category)} / ${def.defName}`)
                 ),
-                h(Card, { size: "small" },
+                h(Card, { size: "small", className: "pl-card" },
                   h("div", { style: { display: "flex", gap: 12, alignItems: "center" } },
                     h(FinishImage, { defName: def.defName, width: 72, height: 54, thumbGroup: def.instances[0].group, thumbKey: `def:${def.defName}` }),
                     h("div", { style: { flex: 1, minWidth: 0 } },
@@ -2141,7 +2251,11 @@
                   const applied = state.importedInstanceMaterialApps[inst.instanceId];
                   const appliedMat = applied && D.groundMaterials.find((g) => g.id === applied);
                   const area = state.finishAreas[inst.instanceId] || 0;
-                  return h(Card, { key: inst.instanceId, size: "small", style: { marginBottom: 0 } },
+                  const cardSel = selId === inst.instanceId;
+                  return h(Card, {
+                    key: inst.instanceId, size: "small", className: "pl-card" + (cardSel ? " selected" : ""),
+                    id: `inst-card-${inst.instanceId}`, style: { marginBottom: 0 },
+                  },
                     h("div", { style: { display: "flex", gap: 12, alignItems: "center" } },
                       h(FinishImage, { defName: def.defName, instanceId: inst.instanceId, width: 60, height: 45, thumbGroup: inst.group, thumbKey: `inst:${inst.instanceId}` }),
                       h("div", { style: { flex: 1, minWidth: 0 } },
@@ -2231,8 +2345,15 @@
 
   function ComponentPanel() {
     const imported = state.renderMode === "imported";
+    const selId = state.importedSelection && state.importedSelection.type === "component" ? state.importedSelection.instanceId : null;
+    const modelNav = state.modelNav || { level: "list", filter: "all", defName: null, instanceId: null, drawer: false };
+    useEffect(() => {
+      if (!selId) return;
+      const card = document.querySelector(".panel-scroll .pl-card.selected");
+      if (card) card.scrollIntoView({ block: "nearest" });
+    }, [selId, modelNav.level, modelNav.defName]);
     if (imported) {
-      const nav = state.modelNav || { level: "list", filter: "all", defName: null, instanceId: null, drawer: false };
+      const nav = modelNav;
       const catalog = buildModelCatalog();
       const FILTERS = [
         { key: "all", label: "全部" },
@@ -2262,7 +2383,7 @@
                       .map((c) => {
                         const replacedCount = c.instances.filter((x) => state.importedModelReplacements[x.instanceId]).length;
                         return h(Card, {
-                          key: c.key, size: "small", hoverable: true,
+                          key: c.key, size: "small", hoverable: true, className: "pl-card",
                           onClick: () => openModelDetail(c.key),
                           style: { cursor: "pointer" },
                         },
@@ -2296,7 +2417,7 @@
                   h("span", { style: { fontSize: 12, color: "#86909C", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
                     `${modelCategoryName(entry.cat)} / ${entry.displayName}`)
                 ),
-                h(Card, { size: "small" },
+                h(Card, { size: "small", className: "pl-card" },
                   h("div", { style: { display: "flex", gap: 12, alignItems: "center" } },
                     h(ModelImage, { src: entry.thumb, width: 72, height: 54 }),
                     h("div", { style: { flex: 1, minWidth: 0 } },
@@ -2314,7 +2435,11 @@
                   ? entry.instances.map((inst, i) => {
                       const replaced = state.importedModelReplacements[inst.instanceId];
                       const replacedLib = replaced && libModelById(replaced.libId);
-                      return h(Card, { key: inst.instanceId, size: "small", style: { marginBottom: 0 } },
+                      const cardSel = selId === inst.instanceId;
+                      return h(Card, {
+                        key: inst.instanceId, size: "small", className: "pl-card" + (cardSel ? " selected" : ""),
+                        id: `inst-card-${inst.instanceId}`, style: { marginBottom: 0 },
+                      },
                         h("div", { style: { display: "flex", gap: 12, alignItems: "center" } },
                           h(ModelImage, { src: entry.thumb, width: 60, height: 45 }),
                           h("div", { style: { flex: 1, minWidth: 0 } },
@@ -2335,7 +2460,12 @@
                         )
                       );
                     })
-                  : h(Card, { size: "small" },
+                  : (() => {
+                      const cardSel = selId && entry.instances.some((x) => x.instanceId === selId);
+                      return h(Card, {
+                        size: "small", className: "pl-card" + (cardSel ? " selected" : ""),
+                        id: cardSel ? `inst-card-${selId}` : `inst-card-${entry.instances[0].instanceId}`,
+                      },
                       h("div", { style: { display: "flex", gap: 12, alignItems: "center" } },
                         h(ModelImage, { src: entry.thumb, width: 60, height: 45 }),
                         h("div", { style: { flex: 1, minWidth: 0 } },
@@ -2343,7 +2473,8 @@
                           h("div", { style: { fontSize: 12, color: "#86909C" } }, `聚合 ${entry.defs.length} 种定义 · 共 ${entry.totalCount} 个实例`)
                         )
                       )
-                    ),
+                      );
+                    })(),
                 entry.replaceable
                   ? null
                   : h(Alert, { type: "warning", showIcon: true, message: "该组件不在 POC 模型替换范围内", description: "模型替换仅针对《模型替换列表.txt》中的构件；虚拟组件仅作展示。" })
@@ -2486,24 +2617,25 @@
     const LampRow = ({ lamp, ambient }) => {
       const [lux, setLux] = useState(lamp.lux);
       const [kelvin, setKelvin] = useState(lamp.kelvin);
+      const [on, setOn] = useState(lamp.on);
       return h(Card, { size: "small", style: { marginBottom: 12 }, title: ambient ? "☀️ 环境光（自然光 + 基础照明）" : `💡 ${lamp.name}` },
         h(Space, { direction: "vertical", style: { width: "100%" } },
           h(Space, { style: { justifyContent: "space-between", width: "100%" } },
             h("span", { style: { fontSize: 13, color: "#4E5969" } }, "开关"),
-            h(Switch, { checked: lamp.on, onChange: (v) => setLight(ambient ? "ambient" : lamp.id, "on", v) })
+            h(Switch, { checked: on, onChange: (v) => { setOn(v); setLight(ambient ? "ambient" : lamp.id, "on", v); } })
           ),
-          h(Space, { style: { width: "100%" } },
+          h("div", { style: { display: "flex", alignItems: "center", gap: 8, width: "100%" } },
             h("span", { style: { width: 44, fontSize: 12, color: "#4E5969" } }, "照度"),
             h(Slider, {
-              style: { flex: 1 }, min: 0, max: ambient ? 800 : 500, value: lux,
+              style: { flex: 1, minWidth: 0 }, min: 0, max: ambient ? 800 : 500, value: lux,
               onChange: (v) => { setLux(v); setLight(ambient ? "ambient" : lamp.id, "lux", v); },
             }),
             h("span", { style: { width: 60, textAlign: "right", fontSize: 12, color: "#1D2129" } }, `${lux} lx`)
           ),
-          h(Space, { style: { width: "100%" } },
+          h("div", { style: { display: "flex", alignItems: "center", gap: 8, width: "100%" } },
             h("span", { style: { width: 44, fontSize: 12, color: "#4E5969" } }, "色温"),
             h(Slider, {
-              style: { flex: 1 }, min: 2700, max: 6500, step: 100, value: kelvin,
+              style: { flex: 1, minWidth: 0 }, min: 2700, max: 6500, step: 100, value: kelvin,
               onChange: (v) => { setKelvin(v); setLight(ambient ? "ambient" : lamp.id, "kelvin", v); },
             }),
             h("span", { style: { width: 60, textAlign: "right", fontSize: 12, color: "#1D2129" } }, `${kelvin} K`)
@@ -2514,7 +2646,7 @@
     return h("div", null,
       h(LampRow, { lamp: amb, ambient: true }),
       imported
-        ? h(Alert, { type: "info", showIcon: true, message: "展示模式仅支持环境光", description: "已导入模型的灯光由模型自带，暂不在面板中调节。" })
+        ? null
         : h("div", null,
           h("div", { style: { fontSize: 14, fontWeight: 600, color: "#1D2129", margin: "4px 0 12px" } },
             `场景灯具（${state.lights.lamps.length}）`),
@@ -2566,48 +2698,12 @@
   }
 
   function ExportPanel() {
-    const { rows, totals } = computeQTO();
-    const imported = state.renderMode === "imported";
-    const columns = [
-      { title: "编号", dataIndex: "no", width: 48 },
-      { title: "构件", dataIndex: "label" },
-      { title: "规格", dataIndex: "spec" },
-      { title: "单位", dataIndex: "unit", width: 56 },
-      { title: "数量", dataIndex: "qtyTxt", width: 70 },
-      { title: "单价(元)", dataIndex: "priceTxt", width: 90 },
-      { title: "合价(元)", dataIndex: "amountTxt", width: 96 },
-    ];
-    const data = rows.map((r, i) => ({
-      key: r.key, no: i + 1, label: r.label, spec: r.spec, unit: r.unit,
-      qtyTxt: r.qty.toFixed(r.unit === "㎡" ? 1 : r.unit === "m" ? 2 : 0),
-      priceTxt: fmtMoney(r.price),
-      amountTxt: fmtMoney(r.price * r.qty),
-    }));
-    return h("div", { style: { display: "flex", flexDirection: "column", gap: 16 } },
-      imported
-        ? h(Alert, { type: "warning", showIcon: true, message: "展示模式", description: "当前清单与二维图纸为内置示例数据，导入模型暂未映射构件库。" })
-        : null,
-      h(Card, { size: "small", title: "输出操作" },
-        h(Space, { wrap: true },
-          h(Button, { icon: h(I.SaveOutlined), onClick: () => saveSnapshot() }, "存档当前模型"),
-          h(Button, { type: "primary", icon: h(I.FileExcelOutlined), onClick: exportCSV }, "导出算量算价清单"),
-          h(Button, { icon: h(I.FileTextOutlined), onClick: openPlan }, "生成二维图纸")
+    return h("div", { style: { display: "flex", flexDirection: "column", gap: 12 } },
+      h(Card, { size: "small" },
+        h(Space, { direction: "vertical", style: { width: "100%" } },
+          h(Button, { type: "primary", block: true, icon: h(I.FileTextOutlined), onClick: exportPlanDxf }, "CAD平面图"),
+          h(Button, { block: true, icon: h(I.FileExcelOutlined), onClick: exportCSV }, "算量算价清单")
         )
-      ),
-      h(Card, { size: "small", title: "算量算价汇总" },
-        h("div", { style: { display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 } },
-          h(Statistic, { title: "构件/材料项数", value: rows.length, suffix: "项" }),
-          h(Statistic, { title: "清单总价", value: totals.total, precision: 0, prefix: "¥" }),
-          h(Statistic, { title: "其中材料费", value: totals.material, precision: 0, prefix: "¥" }),
-          h(Statistic, { title: "人工 + 运输", value: totals.labor + totals.transport, precision: 0, prefix: "¥" })
-        )
-      ),
-      h(Card, { size: "small", title: imported ? "算量算价清单（示例数据）" : "算量算价清单" },
-        h(Table, {
-          size: "small", columns, dataSource: data, rowClassName: (_, i) => (i % 2 ? "antd-zebra" : ""),
-          pagination: { pageSize: 8, position: ["bottomRight"], showTotal: (t) => `共 ${t} 项` },
-          scroll: { x: 640 },
-        })
       )
     );
   }

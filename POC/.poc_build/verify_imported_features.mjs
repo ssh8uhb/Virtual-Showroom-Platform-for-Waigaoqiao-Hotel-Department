@@ -117,27 +117,50 @@ report.material = await page.evaluate(() => {
 });
 await page.screenshot({ path: `${dir}/feat_03_material.png` });
 
-/* 7. 真实点击选择（在视口内找一处可见构件，再点击验证） */
+/* 7. 真实点击：目录构件 → 二级+选中卡片；库外构件 → 无反应 */
 await page.evaluate(() => window.__POC_APP__.closePanel());
 await page.waitForTimeout(200);
 const pt = await page.evaluate(() => {
   const api = window.__POC_APP__.threeApi;
   const rect = api.renderer.domElement.getBoundingClientRect();
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
   const ray = new THREE.Raycaster();
-  // 中心 + 四周偏移，逐点尝试命中构件
-  const offsets = [[0, 0], [0.25, 0.2], [-0.25, 0.2], [0.25, -0.2], [-0.25, -0.2], [0, 0.35], [0, -0.35]];
-  for (const [ox, oy] of offsets) {
-    const x = cx + ox * rect.width;
-    const y = cy + oy * rect.height;
-    const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
-    ray.setFromCamera(ndc, api.camera);
-    const hits = ray.intersectObjects(api.gltfRoot.children, true);
-    if (!hits.length) continue;
-    let node = hits[0].object;
-    while (node && !node.userData.isComponent) node = node.parent;
-    if (node) return { x, y, expectId: node.userData.instanceId, hitName: hits[0].object.name };
+  ray.near = 0.05;
+  const resolveTop = (obj) => {
+    let n = obj;
+    while (n && !n.userData.isComponent) n = n.parent;
+    while (n && n.parent && n.parent.userData.isComponent) n = n.parent;
+    return n;
+  };
+  const v3 = new THREE.Vector3(), p = new THREE.Vector3();
+  const cat = window.__POC_APP__.buildModelCatalog();
+  const chairs = cat.find((c) => c.key === "家具_桌椅组合_硬垫椅子").instances.map((x) => x.instanceId);
+  const st = window.__POC_APP__.getState();
+  for (const instId of chairs) {
+    const info = st.importedComponents.get(instId);
+    const pts = [];
+    info.group.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+      const pos = o.geometry.attributes.position;
+      const step = Math.max(1, Math.floor(pos.count / 50));
+      for (let n = 0; n < pos.count; n += step) {
+        v3.fromBufferAttribute(pos, n).applyMatrix4(o.matrixWorld);
+        pts.push(v3.clone());
+      }
+    });
+    for (const sp of pts) {
+      p.copy(sp).project(api.camera);
+      if (p.z > 1 || p.z < -1) continue;
+      const x = rect.left + (p.x + 1) / 2 * rect.width;
+      const y = rect.top + (1 - p.y) / 2 * rect.height;
+      if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue;
+      const ix = Math.round(x), iy = Math.round(y);
+      const ndc = new THREE.Vector2(((ix - rect.left) / rect.width) * 2 - 1, -((iy - rect.top) / rect.height) * 2 + 1);
+      ray.setFromCamera(ndc, api.camera);
+      const hits = ray.intersectObjects(api.gltfRoot.children, true);
+      if (!hits.length) continue;
+      const top = resolveTop(hits[0].object);
+      if (top && top.userData.instanceId === instId) return { x: ix, y: iy, expectId: instId };
+    }
   }
   return null;
 });
@@ -145,13 +168,16 @@ if (pt && pt.expectId) {
   await page.mouse.click(pt.x, pt.y);
   await page.waitForTimeout(400);
   report.clickSelect = await page.evaluate((id) => {
-    const sel = window.__POC_APP__.getState().importedSelection;
+    const st = window.__POC_APP__.getState();
+    const sel = st.importedSelection;
+    const card = document.querySelector(".panel-scroll .pl-card.selected");
     return sel && sel.type === "component" && sel.instanceId === id
-      ? { ok: true, name: sel.name, definitionName: sel.definitionName, instanceId: sel.instanceId }
-      : { ok: false, sel };
+      ? { ok: true, name: sel.name, definitionName: sel.definitionName, instanceId: sel.instanceId,
+          detail: st.modelNav.level === "detail", cardSelected: !!card }
+      : { ok: false, sel, nav: st.modelNav };
   }, pt.expectId);
 } else {
-  report.clickSelect = { ok: false, reason: "no visible component at center", pt };
+  report.clickSelect = { ok: false, reason: "no clickable catalog chair", pt };
 }
 
 report.errors = errors.slice(0, 8);

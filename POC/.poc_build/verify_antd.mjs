@@ -136,34 +136,16 @@ report.renderShots = await page.evaluate(() => window.__POC_APP__.getState().ren
 /* 8. 导出 */
 await page.click('.nav-item:has-text("导出")');
 await page.waitForTimeout(300);
-report.qtoRows = await page.$$eval(".ant-table-tbody tr", (els) => els.length);
-report.paginationRight = await page.evaluate(() => {
-  const wrap = document.querySelector(".ant-pagination");
-  return wrap ? wrap.closest(".ant-table")?.querySelector(".ant-table-pagination")?.className.includes("ant-table-pagination-right") ?? true : false;
+report.exportPanel = await page.evaluate(() => {
+  const text = document.querySelector(".panel-scroll").innerText;
+  return {
+    buttons: [...document.querySelectorAll(".panel-scroll button")].map((e) => e.innerText.trim()),
+    hasCad: text.includes("CAD平面图"),
+    hasQto: text.includes("算量算价清单"),
+    onlyTwo: document.querySelectorAll(".panel-scroll button").length === 2,
+  };
 });
-await page.click('button:has-text("生成二维图纸")');
-await page.waitForTimeout(800);
-report.plan = await page.evaluate(() => {
-  const cv = document.getElementById("planCanvas");
-  if (!cv) return { missing: true };
-  const ctx = cv.getContext("2d");
-  const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
-  let minX = 1e9, minY = 1e9, maxX = 0, maxY = 0, nonWhite = 0, n = 0;
-  for (let i = 0; i < d.length; i += 16) {
-    n++;
-    if (!(d[i] > 240 && d[i + 1] > 240 && d[i + 2] > 235)) {
-      nonWhite++;
-      const px = (i / 4) % cv.width, py = Math.floor(i / 4 / cv.width);
-      if (px < minX) minX = px;
-      if (px > maxX) maxX = px;
-      if (py < minY) minY = py;
-      if (py > maxY) maxY = py;
-    }
-  }
-  return { w: cv.width, h: cv.height, ratio: +(nonWhite / n).toFixed(3), bbox: { minX, minY, maxX, maxY } };
-});
-await page.screenshot({ path: `${out}/antd_05_export_plan.png` });
-await page.locator(".ant-modal").locator("button", { hasText: /关.?闭/ }).click();
+await page.screenshot({ path: `${out}/antd_05_export.png` });
 
 /* 9. 3D 面点选（俯视） */
 await page.evaluate(() => window.__POC_APP__.renderer.setPreset("top"));

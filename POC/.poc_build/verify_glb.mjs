@@ -72,7 +72,7 @@ report.walkDisabled = await page.evaluate(() => {
 });
 report.lightImported = await page.evaluate(() => {
   window.__POC_APP__.openTool("light", true);
-  return document.body.innerText.includes("展示模式仅支持环境光");
+  return document.body.innerText.includes("环境光") && !document.body.innerText.includes("展示模式仅支持环境光");
 });
 
 /* 5. 返回内置场景 */

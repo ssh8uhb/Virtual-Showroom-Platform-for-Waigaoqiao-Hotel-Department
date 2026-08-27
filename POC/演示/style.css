@@ -50,5 +50,28 @@ body {
 /* 墙顶地面板卡片 */
 .surface-card.selected { border-color: #1890FF; box-shadow: 0 0 0 1px #1890FF inset; }
 
+/* 导入模型两级面板卡片：悬浮 / 选中 */
+.pl-card { transition: border-color .2s, box-shadow .2s; }
+.pl-card:hover { border-color: #1890FF !important; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.pl-card.selected {
+  border-color: #1890FF !important; background: #F0F7FF !important;
+  box-shadow: 0 0 0 1px #1890FF inset;
+}
+
+/* 抽屉替换选项：悬浮 */
+.ant-drawer [data-lib-id]:hover,
+.ant-drawer [data-material-id]:hover {
+  border-color: #1890FF !important; box-shadow: 0 2px 8px rgba(0,0,0,.08);
+}
+
+/* 灯光面板：滑块清晰可见 */
+.panel-scroll .ant-slider { margin: 8px 4px; }
+.panel-scroll .ant-slider-rail { height: 8px; background: #E5E6EB; }
+.panel-scroll .ant-slider-track { height: 8px; background: #1890FF; }
+.panel-scroll .ant-slider-handle {
+  width: 18px; height: 18px; margin-top: -6px;
+  border-color: #1890FF; box-shadow: 0 0 0 2px rgba(24,144,255,.15);
+}
+
 /* 迷你平面图 */
 #miniCanvas { width: 100%; display: block; border-radius: 2px; background: #FFFFFF; }
