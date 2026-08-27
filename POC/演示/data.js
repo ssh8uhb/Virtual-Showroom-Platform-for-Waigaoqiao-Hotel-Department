@@ -68,6 +68,37 @@ DATA.groundMaterials = [
   img: (window.POC_GROUND_TEXTURES || {})[g.id] || g.file,
 }));
 
+/* ---------------- 模型替换（POC） ----------------
+ * modelReplaceList: 对应《模型替换列表.txt》，仅列表内的构件在 POC 阶段提供模型替换。
+ * libraryModels:    构件库模型（FIles/测试模型/构件库模型）——已由
+ *   convert_library.py 转成 GLB（毫米/Y-up），应用内 ×0.001 即米制；
+ *   缩略图为同名 .jpg，已复制到 POC/演示/models/构件库/。
+ * virtualModels:    模型替换列表以外的家具，虚拟命名（灯具/柜子），仅展示不替换，
+ *   图片取自 FIles/测试模型/虚拟组件。
+ */
+DATA.modelReplaceList = [
+  "家具_座椅组合_软垫椅子",
+  "家具_桌椅组合_硬垫椅子",
+  "家具_座椅组合_木质椅子",
+];
+
+DATA.libraryModels = [
+  { id: "lib-soft-chair", defName: "家具_座椅组合_软垫椅子", name: "软垫椅子", cat: "seat", catName: "座椅组合",
+    glb: "models/构件库/家具_座椅组合_软垫椅子.glb", thumb: "models/构件库/家具_座椅组合_软垫椅子.jpg",
+    price: 680, unit: "件", desc: "布艺软垫餐椅 · 座面柔软" },
+  { id: "lib-hard-chair", defName: "家具_桌椅组合_硬垫椅子", name: "硬垫椅子", cat: "seat", catName: "座椅组合",
+    glb: "models/构件库/家具_桌椅组合_硬垫椅子.glb", thumb: "models/构件库/家具_桌椅组合_硬垫椅子.jpg",
+    price: 520, unit: "件", desc: "硬质坐垫餐椅 · 简约耐用" },
+  { id: "lib-wood-chair", defName: "家具_座椅组合_木质椅子", name: "木质椅子", cat: "seat", catName: "座椅组合",
+    glb: "models/构件库/家具_座椅组合_木质椅子.glb", thumb: "models/构件库/家具_座椅组合_木质椅子.jpg",
+    price: 420, unit: "件", desc: "全实木餐椅 · 自然质感" },
+];
+
+DATA.virtualModels = [
+  { id: "virt-lamp", cat: "lamp", catName: "灯具", name: "灯具", thumb: "models/虚拟组件/灯具_001.jpg", desc: "床头吊灯组合 · 虚拟组件" },
+  { id: "virt-cabinet", cat: "cabinet", catName: "柜子", name: "柜子", thumb: "models/虚拟组件/柜子_001.jpg", desc: "取餐台/柜类 · 虚拟组件" },
+];
+
 /* ---------------- 构件库 ---------------- */
 /* sizeSeries: 尺寸序列（key 为 S/M/L）
  * model.type 对应 render3d.js 中的几何生成函数

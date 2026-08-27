@@ -31,7 +31,7 @@
     file: "文件",
     view: "切换浏览模式",
     finish: "材质替换",
-    component: "替换构件",
+    component: "模型替换",
     light: "调整光源 / 灯光",
     render: "渲染出图",
     export: "导出清单 / 二维图纸",
@@ -57,6 +57,12 @@
     finishAreas: {}, // instanceId -> 面积(㎡)
     thumbCache: new Map(), // 缩略图缓存 key -> dataURL
     importedInstanceMaterialApps: {}, // instanceId -> groundMaterialId（按实例贴图替换）
+    modelNav: { level: "list", filter: "all", defName: null, instanceId: null, drawer: false }, // 模型面板两级导航
+    modelCatalog: null, // 家具构件目录（可替换按定义名，虚拟按类别聚合）
+    libModelCache: {}, // libId -> THREE.Group（已解析的构件库 GLB 场景）
+    libStatus: {}, // libId -> "loading" | "ready" | "missing"
+    libPendingId: null, // file:// 下等待用户选择构件库文件的 libId
+    importedModelReplacements: {}, // instanceId -> {libId, group}
     snapshots: [],
     comments: [],
     logs: [],
@@ -258,6 +264,12 @@
     highlightImportedMeshes(meshes);
     state.importedSelection = { type: "component", instanceId, name: info.name, definitionName: info.definitionName, layer: info.layer };
     openTool("component", true);
+    const cat = buildModelCatalog().find((c) => c.instances.some((x) => x.instanceId === instanceId));
+    if (cat) {
+      state.modelNav = { level: "detail", filter: state.modelNav ? state.modelNav.filter : "all", defName: cat.key, instanceId, drawer: false };
+    } else {
+      state.modelNav = { level: "list", filter: "all", defName: null, instanceId: null, drawer: false };
+    }
     log(`选中导入构件：${info.name}${info.definitionName && info.definitionName !== info.name ? `（${info.definitionName}）` : ""}`);
     uiTick();
   }
@@ -747,6 +759,248 @@
     });
   }
 
+  /* ================= 模型面板：家具目录 / 构件库 GLB / 按实例替换 ================= */
+  function modelCategoryOf(def) {
+    if (!def) return null;
+    if ((D.modelReplaceList || []).indexOf(def) >= 0) return "seat";
+    if (/灯/.test(def)) return "lamp";
+    if (/柜|橱|台|取餐/.test(def)) return "cabinet";
+    return null;
+  }
+  function modelCategoryName(cat) {
+    return ({ seat: "座椅组合", lamp: "灯具", cabinet: "柜子" })[cat] || "其它";
+  }
+  function libModelById(id) {
+    return (D.libraryModels || []).find((m) => m.id === id) || null;
+  }
+  function libModelByDef(defName) {
+    return (D.libraryModels || []).find((m) => m.defName === defName) || null;
+  }
+  function virtualModelByCat(cat) {
+    return (D.virtualModels || []).find((v) => v.cat === cat) || null;
+  }
+  function buildModelCatalog() {
+    if (state.modelCatalog) return state.modelCatalog;
+    const byKey = new Map();
+    if (state.importedComponents) {
+      for (const info of state.importedComponents.values()) {
+        const def = info.definitionName || info.name;
+        const cat = modelCategoryOf(def) || modelCategoryOf(info.name);
+        if (!cat) continue;
+        const key = cat === "seat" ? def : cat;
+        if (!byKey.has(key)) {
+          const lib = cat === "seat" ? libModelByDef(def) : null;
+          const virt = cat === "seat" ? null : virtualModelByCat(cat);
+          byKey.set(key, {
+            key, cat, defs: [], instances: [],
+            replaceable: cat === "seat",
+            libId: lib ? lib.id : null,
+            displayName: cat === "seat" ? def : (virt ? virt.name : modelCategoryName(cat)),
+            thumb: lib ? lib.thumb : (virt ? virt.thumb : null),
+            unitPrice: lib ? lib.price : 0,
+            totalCount: 0,
+          });
+        }
+        const e = byKey.get(key);
+        if (e.defs.indexOf(def) < 0) e.defs.push(def);
+        e.instances.push(info);
+      }
+    }
+    const list = [...byKey.values()];
+    for (const c of list) c.totalCount = c.instances.length;
+    state.modelCatalog = list;
+    return list;
+  }
+
+  function ModelImage({ src, width = 88, height = 66 }) {
+    return h("div", {
+      style: {
+        width, height, flex: "none", background: "#F0F2F5", border: "1px solid #E5E6EB",
+        borderRadius: 4, overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center",
+      },
+    },
+      src
+        ? h("img", { src, alt: "", style: { width: "100%", height: "100%", objectFit: "cover", display: "block" } })
+        : h("span", { style: { fontSize: 11, color: "#86909C" } }, "无图")
+    );
+  }
+
+  const libLoadPromises = {};
+  let libFileInput = null;
+  function ensureLibFileInput() {
+    if (libFileInput) return libFileInput;
+    libFileInput = document.createElement("input");
+    libFileInput.type = "file";
+    libFileInput.accept = ".glb";
+    libFileInput.id = "lib-glb-upload";
+    libFileInput.style.display = "none";
+    document.body.appendChild(libFileInput);
+    libFileInput.addEventListener("change", () => {
+      const f = libFileInput.files && libFileInput.files[0];
+      const libId = state.libPendingId;
+      libFileInput.value = "";
+      state.libPendingId = null;
+      if (!f || !libId) return;
+      const lib = libModelById(libId);
+      if (!lib) return;
+      if (!/\.glb$/i.test(f.name)) { toast("仅支持 .glb 文件", "请选择 models/构件库 下的构件文件", "err"); return; }
+      f.arrayBuffer().then((buf) => {
+        idbPut("lib:" + lib.id, buf).catch(() => {});
+        return parseLibraryGlb(buf, lib);
+      }).then((scene) => {
+        state.libModelCache[libId] = scene;
+        state.libStatus[libId] = "ready";
+        const instId = state.modelNav && state.modelNav.instanceId;
+        if (instId) doModelReplaceInner(instId, libId);
+        uiTick();
+      }).catch((e) => {
+        toast("构件库模型加载失败", e.message || String(e), "err");
+        state.libStatus[libId] = "missing";
+        uiTick();
+      });
+    });
+    return libFileInput;
+  }
+  function parseLibraryGlb(arrayBuffer, lib) {
+    return new Promise((resolve, reject) => {
+      new THREE.GLTFLoader().parse(arrayBuffer, "",
+        (gltf) => resolve(gltf.scene),
+        (e) => reject(e || new Error("GLB 解析失败")));
+    });
+  }
+  function ensureLibraryScene(libId) {
+    if (state.libModelCache[libId]) return Promise.resolve(state.libModelCache[libId]);
+    if (libLoadPromises[libId]) return libLoadPromises[libId];
+    const lib = libModelById(libId);
+    if (!lib) return Promise.reject(new Error("构件库不存在"));
+    state.libStatus[libId] = "loading";
+    uiTick();
+    const load = async () => {
+      const tryIdb = async () => {
+        try {
+          const buf = await idbGet("lib:" + lib.id);
+          if (buf && buf.byteLength > 0) return await parseLibraryGlb(buf, lib);
+        } catch (e) { /* 无缓存 */ }
+        return null;
+      };
+      if (location.protocol === "http:" || location.protocol === "https:") {
+        try {
+          const resp = await fetch(lib.glb);
+          if (!resp.ok) throw new Error("HTTP " + resp.status);
+          const buf = await resp.arrayBuffer();
+          idbPut("lib:" + lib.id, buf).catch(() => {});
+          return await parseLibraryGlb(buf, lib);
+        } catch (e) {
+          const cached = await tryIdb();
+          if (cached) return cached;
+          throw e;
+        }
+      }
+      const cached = await tryIdb();
+      if (cached) return cached;
+      const err = new Error("构件库模型未缓存");
+      err.needFile = true;
+      err.libId = libId;
+      throw err;
+    };
+    const p = load().then((scene) => {
+      state.libModelCache[libId] = scene;
+      state.libStatus[libId] = "ready";
+      uiTick();
+      return scene;
+    }).catch((e) => {
+      if (e && e.needFile) state.libStatus[libId] = "missing";
+      uiTick();
+      throw e;
+    });
+    libLoadPromises[libId] = p;
+    p.then(() => { delete libLoadPromises[libId]; }, () => { delete libLoadPromises[libId]; });
+    return p;
+  }
+  function applyLibraryReplacement(instanceId, libId, scene) {
+    const info = state.importedComponents && state.importedComponents.get(instanceId);
+    if (!info || !threeApi) return;
+    if (state.importedModelReplacements[instanceId]) {
+      threeApi.scene.remove(state.importedModelReplacements[instanceId].group);
+      delete state.importedModelReplacements[instanceId];
+    }
+    threeApi.gltfRoot.updateWorldMatrix(true, false);
+    // 方向与位置基准：原构件的旋转 + 世界包围盒“底面中心”
+    const origBox = new THREE.Box3().setFromObject(info.group);
+    const origCenter = origBox.getCenter(new THREE.Vector3());
+    const basePos = new THREE.Vector3(origCenter.x, origBox.min.y, origCenter.z);
+    const quat = new THREE.Quaternion();
+    const origScale = new THREE.Vector3();
+    info.group.matrixWorld.decompose(new THREE.Vector3(), quat, origScale);
+    // 抵消导出管线的 ROOT_MATRIX 旋转（SU Z-up → GLB Y-up，绕 X 轴 -90°）：
+    // 原实例 matrixWorld 的旋转已包含该变换，而构件库 GLB 自身也烘焙了同一变换，
+    // 直接用 matrixWorld 旋转会双重叠加 90°。由于库件内部已应用 ROOT_MATRIX，
+    // 组旋转在其“外层”，需右乘 ROOT^{-1} 才能让最终朝向与原实例一致。
+    const rootInv = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+    quat.multiply(rootInv);
+    // 库件 GLB 为毫米几何（×0.001 即米），与 SU 模型 1:1，不做比例适配。
+    // 原实例矩阵缩放（含导出管线 ×25.4）换算回米制倍数：scale/25.4
+    // （正常实例 scale≈0.0254 → 0.001；被整体放大/缩小的实例自动继承倍数）。
+    const inner = scene.clone(true);
+    // 库件局部原点不在底面中心：先平移到局部原点，避免旋转后整体位移
+    const lbox = new THREE.Box3();
+    lbox.setFromObject(scene);
+    inner.position.sub(new THREE.Vector3(
+      (lbox.min.x + lbox.max.x) / 2, lbox.min.y, (lbox.min.z + lbox.max.z) / 2));
+    const group = new THREE.Group();
+    group.add(inner);
+    group.position.copy(basePos);
+    group.quaternion.copy(quat);
+    group.scale.set(
+      origScale.x / 25.4, origScale.y / 25.4, origScale.z / 25.4);
+    threeApi.scene.add(group);
+    group.updateMatrixWorld(true);
+    info.group.visible = false;
+    state.importedModelReplacements[instanceId] = { libId, group };
+    const lib = libModelById(libId);
+    log(`模型替换：${info.definitionName || info.name}（${info.name}）→ ${lib ? lib.name : libId}`);
+  }
+  function doModelReplaceInner(instanceId, libId) {
+    const scene = state.libModelCache[libId];
+    if (!scene) return;
+    applyLibraryReplacement(instanceId, libId, scene);
+    state.modelNav = { ...state.modelNav, drawer: false };
+    const lib = libModelById(libId);
+    toast("模型替换成功", `已应用：${lib ? lib.name : libId}`);
+    uiTick();
+  }
+  function doModelReplace(instanceId, libId) {
+    ensureLibraryScene(libId).then(() => {
+      doModelReplaceInner(instanceId, libId);
+    }).catch((e) => {
+      if (e && e.needFile) {
+        state.libPendingId = libId;
+        ensureLibFileInput().click();
+        toast("请选择构件库文件", "file:// 下首次替换需选择对应 .glb（将缓存到本地）", "warn");
+      } else {
+        toast("模型替换失败", e.message || String(e), "err");
+      }
+    });
+  }
+  function restoreImportedModel(instanceId) {
+    const rep = state.importedModelReplacements[instanceId];
+    if (!rep || !threeApi) return;
+    threeApi.scene.remove(rep.group);
+    delete state.importedModelReplacements[instanceId];
+    const info = state.importedComponents && state.importedComponents.get(instanceId);
+    if (info) info.group.visible = !state.importedHidden[instanceId];
+    toast("已还原构件", "", "success");
+    uiTick();
+  }
+  function openModelDetail(key) {
+    state.modelNav = { ...state.modelNav, level: "detail", defName: key, drawer: false };
+    uiTick();
+  }
+  function openModelDrawer(instanceId) {
+    state.modelNav = { ...state.modelNav, instanceId, drawer: true };
+    uiTick();
+  }
+
   const bc = "BroadcastChannel" in window ? new BroadcastChannel("poc-covisual") : null;
   let renderer = null;
   let coreReady = false;
@@ -957,6 +1211,10 @@
     if (tool === "finish" && state.renderMode === "imported") {
       // 从导航打开材质面板时回到一级列表
       state.finishNav = { level: "list", filter: "all", defName: null, instanceId: null, drawer: false };
+    }
+    if (tool === "component" && state.renderMode === "imported") {
+      // 从导航打开模型面板时回到一级列表
+      state.modelNav = { level: "list", filter: "all", defName: null, instanceId: null, drawer: false };
     }
     if (threeApi) threeApi.resize();
     uiTick();
@@ -1371,6 +1629,11 @@
     state.thumbCache.clear();
     state.importedInstanceMaterialApps = {};
     state.finishNav = { level: "list", filter: "all", defName: null, instanceId: null, drawer: false };
+    state.modelCatalog = null;
+    state.modelNav = { level: "list", filter: "all", defName: null, instanceId: null, drawer: false };
+    state.libModelCache = {};
+    state.libStatus = {};
+    state.importedModelReplacements = {};
   }
 
   function importGlb(arrayBuffer, fileName, opts) {
@@ -1409,6 +1672,11 @@
         state.thumbCache.clear();
         state.importedInstanceMaterialApps = {};
         state.finishNav = { level: "list", filter: "all", defName: null, instanceId: null, drawer: false };
+        state.modelCatalog = null;
+        state.modelNav = { level: "list", filter: "all", defName: null, instanceId: null, drawer: false };
+        state.libModelCache = {};
+        state.libStatus = {};
+        state.importedModelReplacements = {};
         if (preset) {
           api.applySceneCamera(preset);
           state.importedScene = preset.scene;
@@ -1896,7 +2164,7 @@
                   );
                 }),
                 def.replaceable
-                  ? h(Alert, { type: "info", showIcon: true, message: "替换说明", description: "点击“替换”选择材质库中的地面材质并应用到该实例；同一构件的其它实例互不影响。" })
+                  ? null
                   : h(Alert, { type: "warning", showIcon: true, message: "该构件不在 POC 材质替换范围内", description: "材质替换仅针对《材质替换列表.txt》中的构件。" })
               );
             })();
@@ -1963,66 +2231,161 @@
 
   function ComponentPanel() {
     const imported = state.renderMode === "imported";
-    if (imported && state.importedSelection && state.importedSelection.type === "component") {
-      const sel = state.importedSelection;
-      const info = state.importedComponents && state.importedComponents.get(sel.instanceId);
-      const rep = state.importedReplacements[sel.instanceId];
-      const hidden = state.importedHidden[sel.instanceId];
-      const cands = info ? importedCandidates(`${info.name} ${info.definitionName || ""}`) : [];
-      const displayName = info ? (info.name || "未命名构件") : sel.name;
-      return h("div", { style: { display: "flex", flexDirection: "column", gap: 16 } },
-        h(Card, { size: "small", title: "已选构件（导入模型）" },
-          h("div", { style: { display: "flex", gap: 12, alignItems: "flex-start" } },
-            h(Avatar, { shape: "square", size: 44, style: { background: "#F0F5FF", color: "#1890FF", fontSize: 20 } }, "🧩"),
-            h("div", { style: { flex: 1, minWidth: 0 } },
-              h("div", { style: { fontWeight: 600, color: "#1D2129", fontSize: 14 } },
-                displayName,
-                hidden ? h(Tag, { color: "orange", style: { marginLeft: 8 } }, "已隐藏") : null,
-                rep ? h(Tag, { color: "green", style: { marginLeft: 8 } }, `已替换为 ${rep.libraryId}`) : null
+    if (imported) {
+      const nav = state.modelNav || { level: "list", filter: "all", defName: null, instanceId: null, drawer: false };
+      const catalog = buildModelCatalog();
+      const FILTERS = [
+        { key: "all", label: "全部" },
+        { key: "seat", label: "座椅组合" },
+        { key: "lamp", label: "灯具" },
+        { key: "cabinet", label: "柜子" },
+      ];
+      const backToList = (filter) => {
+        state.modelNav = { level: "list", filter: filter || "all", defName: null, instanceId: null, drawer: false };
+        uiTick();
+      };
+      const panelBody =
+        nav.level !== "detail"
+          ? h("div", { style: { display: "flex", flexDirection: "column", gap: 12 } },
+              h(Radio.Group, {
+                size: "small", value: nav.filter,
+                onChange: (e) => { state.modelNav = { ...state.modelNav, filter: e.target.value }; uiTick(); },
+                style: { display: "flex", width: "100%" },
+              },
+                FILTERS.map((f) => h(Radio.Button, { key: f.key, value: f.key, style: { flex: 1, textAlign: "center" } }, f.label))
               ),
-              h("div", { style: { fontSize: 12, color: "#4E5969" } },
-                info ? `${info.definitionName ? `定义：${info.definitionName} · ` : ""}图层：${info.layer}` : ""),
-              h("div", { style: { fontSize: 12, color: "#86909C", marginTop: 2 } }, `实例：${sel.instanceId}`)
+              catalog.length === 0
+                ? h(Empty, { image: Empty.PRESENTED_IMAGE_SIMPLE, description: "当前模型暂无家具构件" })
+                : h("div", { style: { display: "flex", flexDirection: "column", gap: 10 } },
+                    catalog
+                      .filter((c) => nav.filter === "all" || c.cat === nav.filter)
+                      .map((c) => {
+                        const replacedCount = c.instances.filter((x) => state.importedModelReplacements[x.instanceId]).length;
+                        return h(Card, {
+                          key: c.key, size: "small", hoverable: true,
+                          onClick: () => openModelDetail(c.key),
+                          style: { cursor: "pointer" },
+                        },
+                          h("div", { style: { display: "flex", gap: 12, alignItems: "center" } },
+                            h(ModelImage, { src: c.thumb, width: 88, height: 66 }),
+                            h("div", { style: { flex: 1, minWidth: 0 } },
+                              h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 } },
+                                h("span", { style: { fontWeight: 600, fontSize: 13, color: "#1D2129", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, c.displayName),
+                                c.replaceable
+                                  ? h(Tag, { color: "blue", style: { flex: "none" } }, "可替换")
+                                  : h(Tag, { style: { flex: "none" } }, "虚拟组件")
+                              ),
+                              h("div", { style: { fontSize: 12, color: "#4E5969", marginTop: 4 } },
+                                c.replaceable
+                                  ? (replacedCount ? `${replacedCount} 个已替换` : "可替换")
+                                  : `${c.defs.length} 种定义 · 共 ${c.totalCount} 件`),
+                              h("div", { style: { fontSize: 12, color: "#86909C" } },
+                                `数量总计：${c.totalCount} 件${c.unitPrice ? ` · 单价：${fmtMoney(c.unitPrice)}/件` : ""}`)
+                            )
+                          )
+                        );
+                      })
+                  )
             )
-          ),
-          h(Space, { style: { marginTop: 12 } },
-            h(Button, { size: "small", onClick: () => toggleImportedComponentHidden(sel.instanceId) },
-              hidden ? "恢复显示" : "隐藏构件"),
-            rep ? h(Button, { size: "small", type: "primary", ghost: true, onClick: () => restoreImportedComponent(sel.instanceId) }, "还原") : null
-          )
-        ),
-        h(Card, { size: "small", title: cands.length ? "可替换方案（构件库）" : "构件库匹配" },
-          cands.length === 0
-            ? h(Empty, { image: Empty.PRESENTED_IMAGE_SIMPLE,
-                description: "未匹配到构件库（组件命名暂为无意义名称）。可先“隐藏/恢复”演示，后续按《构件命名规范》修正命名后可自动匹配。" })
-            : h(List, {
-              size: "small", dataSource: cands, split: true,
-              renderItem: (c) => {
-                const replaced = rep && rep.libraryId === c.id;
-                return h(List.Item, {
-                  style: { padding: "6px 4px" },
-                  actions: [h(Button, {
-                    size: "small", type: replaced ? "default" : "primary", ghost: !replaced,
-                    onClick: () => replaceImportedComponent(sel.instanceId, c.id),
-                  }, replaced ? "已替换 ✓" : "替换")],
-                },
-                  h(Space, { size: 8 },
-                    h("span", { style: { fontSize: 15 } }, c.icon),
-                    h("div", null,
-                      h("div", { style: { fontSize: 13, fontWeight: 600, color: "#1D2129" } }, c.name),
+          : (() => {
+              const entry = catalog.find((c) => c.key === nav.defName);
+              if (!entry) { backToList(); return null; }
+              return h("div", { style: { display: "flex", flexDirection: "column", gap: 12 } },
+                h("div", { style: { display: "flex", alignItems: "center", gap: 6 } },
+                  h(Button, { size: "small", type: "text", icon: h(I.ArrowLeftOutlined), onClick: () => backToList(nav.filter) }, "返回"),
+                  h("span", { style: { fontSize: 12, color: "#86909C", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
+                    `${modelCategoryName(entry.cat)} / ${entry.displayName}`)
+                ),
+                h(Card, { size: "small" },
+                  h("div", { style: { display: "flex", gap: 12, alignItems: "center" } },
+                    h(ModelImage, { src: entry.thumb, width: 72, height: 54 }),
+                    h("div", { style: { flex: 1, minWidth: 0 } },
+                      h("div", { style: { fontWeight: 600, fontSize: 13, color: "#1D2129" } }, entry.displayName),
                       h("div", { style: { fontSize: 12, color: "#86909C" } },
-                        `${c.sub} · ${Object.keys(c.sizeSeries).map((k) => c.sizeSeries[k].name).join(" / ")} · ${fmtMoney(c.cost.material + c.cost.labor + c.cost.transport)}`)
+                        `${modelCategoryName(entry.cat)} · ${entry.totalCount} 个实例`),
+                      h("div", { style: { fontSize: 12, color: "#4E5969" } },
+                        entry.replaceable ? `单价：${fmtMoney(entry.unitPrice)}/件` : "POC 阶段虚拟组件暂不替换")
                     )
                   )
-                );
+                ),
+                h("div", { style: { fontSize: 13, fontWeight: 600, color: "#1D2129" } },
+                  entry.replaceable ? `同名实例（${entry.instances.length}）` : "虚拟组件说明"),
+                entry.replaceable
+                  ? entry.instances.map((inst, i) => {
+                      const replaced = state.importedModelReplacements[inst.instanceId];
+                      const replacedLib = replaced && libModelById(replaced.libId);
+                      return h(Card, { key: inst.instanceId, size: "small", style: { marginBottom: 0 } },
+                        h("div", { style: { display: "flex", gap: 12, alignItems: "center" } },
+                          h(ModelImage, { src: entry.thumb, width: 60, height: 45 }),
+                          h("div", { style: { flex: 1, minWidth: 0 } },
+                            h("div", { style: { fontSize: 13, fontWeight: 600, color: "#1D2129" } },
+                              `实例 ${i + 1}/${entry.instances.length}`,
+                              replacedLib ? h(Tag, { color: "green", style: { marginLeft: 6 } }, `已替换：${replacedLib.name}`) : null
+                            ),
+                            h("div", { style: { fontSize: 12, color: "#4E5969" } }, `单价：${fmtMoney(entry.unitPrice)}/件`),
+                            h("div", { style: { fontSize: 12, color: "#86909C" } }, `实例名：${inst.name}`)
+                          ),
+                          h("div", { style: { display: "flex", flexDirection: "column", gap: 6, flex: "none" } },
+                            h(Button, {
+                              size: "small", type: replaced ? "default" : "primary",
+                              onClick: () => openModelDrawer(inst.instanceId),
+                            }, replaced ? "换一个" : "替换"),
+                            replaced ? h(Button, { size: "small", onClick: () => restoreImportedModel(inst.instanceId) }, "恢复") : null
+                          )
+                        )
+                      );
+                    })
+                  : h(Card, { size: "small" },
+                      h("div", { style: { display: "flex", gap: 12, alignItems: "center" } },
+                        h(ModelImage, { src: entry.thumb, width: 60, height: 45 }),
+                        h("div", { style: { flex: 1, minWidth: 0 } },
+                          h("div", { style: { fontSize: 13, fontWeight: 600, color: "#1D2129" } }, entry.displayName),
+                          h("div", { style: { fontSize: 12, color: "#86909C" } }, `聚合 ${entry.defs.length} 种定义 · 共 ${entry.totalCount} 个实例`)
+                        )
+                      )
+                    ),
+                entry.replaceable
+                  ? null
+                  : h(Alert, { type: "warning", showIcon: true, message: "该组件不在 POC 模型替换范围内", description: "模型替换仅针对《模型替换列表.txt》中的构件；虚拟组件仅作展示。" })
+              );
+            })();
+      return h("div", { style: { display: "flex", flexDirection: "column", gap: 12 } },
+        panelBody,
+        h(Drawer, {
+          title: nav.defName ? `选择替换模型 · ${nav.defName}` : "选择替换模型",
+          placement: "right", width: 340, open: !!nav.drawer,
+          onClose: () => { state.modelNav = { ...state.modelNav, drawer: false }; uiTick(); },
+        },
+          h("div", { style: { display: "flex", flexDirection: "column", gap: 10 } },
+            D.libraryModels.map((lib) => {
+              const rep = nav.instanceId && state.importedModelReplacements[nav.instanceId];
+              const active = rep && rep.libId === lib.id;
+              return h("div", {
+                key: lib.id,
+                "data-lib-id": lib.id,
+                onClick: () => doModelReplace(nav.instanceId, lib.id),
+                style: {
+                  cursor: "pointer", background: "#FFFFFF",
+                  border: active ? "1px solid #1890FF" : "1px solid #E5E6EB",
+                  borderRadius: 4, padding: 8, boxShadow: "0 1px 4px rgba(0,0,0,0.04)",
+                  display: "flex", gap: 10, alignItems: "center",
+                },
               },
+                h(ModelImage, { src: lib.thumb, width: 64, height: 48 }),
+                h("div", { style: { flex: 1, minWidth: 0 } },
+                  h("div", { style: { fontSize: 13, fontWeight: 600, color: "#1D2129" } }, lib.name),
+                  h("div", { style: { fontSize: 11, color: "#86909C" } }, lib.desc),
+                  h("div", { style: { fontSize: 12, color: "#1890FF", marginTop: 2 } }, `${fmtMoney(lib.price)}/件`),
+                ),
+                h(Button, {
+                  size: "small", type: "primary", ghost: true,
+                  loading: state.libStatus[lib.id] === "loading",
+                  onClick: (e) => { e.stopPropagation(); doModelReplace(nav.instanceId, lib.id); },
+                }, "替换")
+              );
             })
-        ),
-        h(Alert, {
-          type: "info", showIcon: true,
-          message: "替换说明",
-          description: "替换使用构件库尺寸生成的简化三维形状，按原构件位置/朝向放置；清单与二维图仍为内置示例数据。",
-        })
+          )
+        )
       );
     }
     const [search, setSearch] = useState("");
@@ -2460,6 +2823,10 @@
     applyInstanceMaterialTexture: (instanceId, materialId) => applyInstanceMaterialTexture(instanceId, materialId),
     restoreInstanceMaterialTexture: (instanceId) => restoreInstanceMaterialTexture(instanceId),
     openFinishDetail: (defName) => openFinishDetail(defName),
+    buildModelCatalog: () => buildModelCatalog(),
+    replaceImportedModel: (instanceId, libId) => doModelReplace(instanceId, libId),
+    restoreImportedModel: (instanceId) => restoreImportedModel(instanceId),
+    openModelDetail: (key) => openModelDetail(key),
     findImportedInstances: (kw) => {
       const out = [];
       if (!state.importedComponents) return out;

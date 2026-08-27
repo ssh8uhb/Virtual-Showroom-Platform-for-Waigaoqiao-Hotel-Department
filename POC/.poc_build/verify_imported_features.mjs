@@ -41,8 +41,8 @@ await page.evaluate((id) => window.__POC_APP__.selectImportedComponent(id), inst
 await page.waitForTimeout(300);
 report.selected = await page.evaluate(() => ({
   sel: window.__POC_APP__.getState().importedSelection,
-  panelHasReplace: document.body.innerText.includes("可替换方案（构件库）"),
-  panelHasTable: document.body.innerText.includes("茶几"),
+  panelShowsCabinet: document.body.innerText.includes("柜子"),
+  panelShowsVirtual: document.body.innerText.includes("虚拟组件"),
 }));
 await page.screenshot({ path: `${dir}/feat_01_selected.png` });
 
@@ -75,7 +75,6 @@ report.replaced = await page.evaluate((id) => {
     replaced: !!st.importedReplacements[id],
     libId: st.importedReplacements[id] && st.importedReplacements[id].libraryId,
     originalHidden: info.group.visible === false,
-    panelShowsTag: document.body.innerText.includes("已替换为 table-coffee"),
   };
 }, instId);
 await page.screenshot({ path: `${dir}/feat_02_replaced.png` });

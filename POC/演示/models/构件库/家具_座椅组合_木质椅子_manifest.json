@@ -1,0 +1,116 @@
+{
+  "instances": [
+    {
+      "instanceId": "Component_27898731#1",
+      "name": "Component_27898731",
+      "definitionName": "Chair",
+      "layer": "Layer0",
+      "matrix": [
+        0.0,
+        -0.0,
+        -24.13,
+        0.0,
+        -25.4,
+        -0.0,
+        -0.0,
+        0.0,
+        0.0,
+        25.4,
+        0.0,
+        0.0,
+        27.625,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "bboxMinMm": [
+        -461.3,
+        0.0,
+        -601.9
+      ],
+      "bboxMaxMm": [
+        27.6,
+        915.8,
+        0.0
+      ]
+    },
+    {
+      "instanceId": "Component_27898731#2",
+      "name": "Component_27898731",
+      "definitionName": "Chair",
+      "layer": "Layer0",
+      "matrix": [
+        -0.0,
+        -0.0,
+        24.13,
+        0.0,
+        25.4,
+        0.0,
+        0.0,
+        0.0,
+        -0.0,
+        25.4,
+        -0.0,
+        0.0,
+        8.375,
+        0.0,
+        -71.3972,
+        1.0
+      ],
+      "bboxMinMm": [
+        8.4,
+        -0.0,
+        -71.4
+      ],
+      "bboxMaxMm": [
+        497.3,
+        915.8,
+        530.5
+      ]
+    },
+    {
+      "instanceId": "Table#1",
+      "name": "Table",
+      "definitionName": "Group#1",
+      "layer": "Layer0",
+      "matrix": [
+        0.0,
+        0.0,
+        -25.4,
+        0.0,
+        -25.4,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        25.4,
+        0.0,
+        0.0,
+        36.0,
+        0.0,
+        -17.6986,
+        1.0
+      ],
+      "bboxMinMm": [
+        -878.4,
+        0.0,
+        -932.1
+      ],
+      "bboxMaxMm": [
+        36.0,
+        825.5,
+        -17.7
+      ]
+    }
+  ],
+  "stats": {
+    "instances": 3,
+    "skippedHidden": 0,
+    "skippedDefs": 0,
+    "nodes": 14,
+    "meshes": 7,
+    "materials": 6,
+    "textures": 5,
+    "seconds": 0.1
+  }
+}
