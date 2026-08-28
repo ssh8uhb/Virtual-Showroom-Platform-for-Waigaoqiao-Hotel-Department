@@ -40,18 +40,20 @@ report.fileName = download.suggestedFilename();
 const dxf = fs.readFileSync(dlPath, "utf8").replace(/\r\n/g, "\n");
 fs.copyFileSync(dlPath, path.join(dir, "Test_001_平面图.dxf"));
 
-/* 算量算价清单 → CSV 下载 */
-const csvPath = path.join(os.tmpdir(), "test001_qto.csv");
+/* 算量算价清单 → Excel(xlsx) 下载 */
+const qtoPath = path.join(os.tmpdir(), "test001_qto.xlsx");
 const [dl2] = await Promise.all([
   page.waitForEvent("download"),
   page.click('button:has-text("算量算价清单")'),
 ]);
-await dl2.saveAs(csvPath);
-report.csv = {
+await dl2.saveAs(qtoPath);
+const qtoBuf = fs.readFileSync(qtoPath);
+report.qto = {
   fileName: dl2.suggestedFilename(),
-  hasHeader: fs.readFileSync(csvPath, "utf8").includes("序号"),
+  isXlsx: qtoBuf[0] === 0x50 && qtoBuf[1] === 0x4b && qtoBuf[2] === 0x03 && qtoBuf[3] === 0x04,
+  size: qtoBuf.length,
 };
-fs.rmSync(csvPath, { force: true });
+fs.rmSync(qtoPath, { force: true });
 
 /* 结构统计 */
 const entitiesStart = dxf.indexOf("SECTION\n  2\nENTITIES");

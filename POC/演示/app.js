@@ -1441,6 +1441,122 @@
     toast("清单已导出", "CSV 文件已下载，可导入 Excel");
   }
 
+  /* ================= 算量算价清单（Excel，导入模型模式） ================= */
+  function exportQtoXlsx() {
+    if (!threeApi || !state.importedComponents || !window.XLSX) {
+      toast("请先加载模型", "导入 Test_001 后可导出算量算价清单", "warn");
+      return;
+    }
+    const rows = [];
+    const push = (...cells) => rows.push(cells);
+    push("外高桥造船酒店内装项目 · 算量算价清单（POC 草拟数据）");
+    push("模型：Test_001.glb", "导出时间：" + nowTime());
+    push("");
+    push("序号", "类别", "名称", "规格", "数量", "单位", "单价(元)", "合价(元)", "备注");
+
+    const catalog = buildModelCatalog();
+    const finish = buildFinishCatalog();
+    const bboxOf = (group) => {
+      group.updateWorldMatrix(true, true);
+      const box = new THREE.Box3().setFromObject(group);
+      const s = box.getSize(new THREE.Vector3());
+      return { L: s.x * 1000, W: s.z * 1000, H: s.y * 1000 };
+    };
+    const floorAreaOf = (group) => {
+      group.updateWorldMatrix(true, true);
+      const v = new THREE.Vector3();
+      const pts = [];
+      group.traverse((o) => {
+        if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+        const attr = o.geometry.attributes.position;
+        const step = Math.max(1, Math.floor(attr.count / 400));
+        for (let n = 0; n < attr.count; n += step) {
+          v.fromBufferAttribute(attr, n);
+          v.applyMatrix4(o.matrixWorld);
+          pts.push([v.x * 1000, v.z * 1000]);
+        }
+      });
+      const hull = POC.dxf.convexHull2D(pts);
+      let area = 0;
+      for (let i = 0; i < hull.length; i++) {
+        const a = hull[i], b = hull[(i + 1) % hull.length];
+        area += a[0] * b[1] - b[0] * a[1];
+      }
+      return Math.abs(area) / 2 / 1e6;
+    };
+
+    let seq = 0, modelTotal = 0;
+    const curCounts = {}, reps = {};
+    for (const def of D.modelReplaceList) {
+      const e = catalog.find((c) => c.key === def);
+      if (!e) continue;
+      for (const inst of e.instances) {
+        const rep = state.importedModelReplacements[inst.instanceId];
+        const lib = rep ? libModelById(rep.libId) : null;
+        const cur = lib && lib.defName ? lib.defName : def;
+        curCounts[cur] = (curCounts[cur] || 0) + 1;
+        if (!reps[cur]) reps[cur] = rep && rep.group ? rep.group : inst.group;
+      }
+    }
+    for (const def of D.modelReplaceList) {
+      const lib = libModelByDef(def);
+      const qty = curCounts[def] || 0;
+      const size = reps[def] ? bboxOf(reps[def]) : null;
+      const spec = size ? `${size.L.toFixed(0)}×${size.W.toFixed(0)}×${size.H.toFixed(0)} mm` : "—";
+      const price = lib ? lib.price : 0;
+      const amount = Math.round(price * qty);
+      modelTotal += amount;
+      seq++;
+      push(seq, "模型", def, spec, qty, lib ? lib.unit : "件", price, amount, lib ? lib.desc : "");
+    }
+    push("", "模型小计", "", "", "", "", "", modelTotal, "");
+
+    let finishTotal = 0;
+    for (const def of D.materialReplaceList) {
+      const e = finish.find((c) => c.defName === def);
+      if (!e) continue;
+      let area = 0, price = D.finishUnitPrice[def] || 0;
+      const matNames = [];
+      for (const inst of e.instances) {
+        area += floorAreaOf(inst.group);
+        const applied = state.importedInstanceMaterialApps[inst.instanceId];
+        const g = applied ? (D.groundMaterials || []).find((x) => x.id === applied) : null;
+        if (g) {
+          price = g.price;
+          if (matNames.indexOf(g.name) < 0) matNames.push(g.name);
+        }
+      }
+      const s = e.instances.length ? bboxOf(e.instances[0].group) : null;
+      const spec = s ? `${(s.L / 1000).toFixed(2)}×${(s.W / 1000).toFixed(2)} m` : "—";
+      const amount = Math.round(area * price);
+      finishTotal += amount;
+      seq++;
+      push(seq, "材质", def, spec, Math.round(area * 100) / 100, "㎡", price, amount, matNames.length ? "当前材质：" + matNames.join("、") : "默认材质");
+    }
+    push("", "材质小计", "", "", "", "", "", finishTotal, "");
+    push("");
+    push("", "合计", "", "", "", "", "", modelTotal + finishTotal, "");
+
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws["!cols"] = [{ wch: 6 }, { wch: 10 }, { wch: 34 }, { wch: 26 }, { wch: 10 }, { wch: 8 }, { wch: 10 }, { wch: 12 }, { wch: 28 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "算量算价清单");
+    const out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+    if (location.protocol === "http:" || location.protocol === "https:") {
+      fetch("api/export-qto-save", { method: "POST", body: out })
+        .then(() => log("算量算价清单已保存到导出文件目录"))
+        .catch(() => {});
+    }
+    download(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "Test_001_算量算价清单.xlsx");
+    log(`导出算量算价清单：模型 ${modelTotal} 元 + 材质 ${finishTotal} 元`);
+    toast("清单已导出", "Test_001_算量算价清单.xlsx");
+  }
+
+  function exportQTO() {
+    if (state.renderMode === "imported") return exportQtoXlsx();
+    return exportCSV();
+  }
+
   function exportPlanPng() {
     const cv = document.getElementById("planCanvas");
     if (!cv) return;
@@ -1514,15 +1630,32 @@
         blocks.push({ name: def, outline: samplePts(e.instances[0].group, true) });
       }
       for (const inst of e.instances) {
-        const wp = new THREE.Vector3();
-        inst.group.updateWorldMatrix(true, false);
-        inst.group.matrixWorld.decompose(wp, new THREE.Quaternion(), new THREE.Vector3());
-        const yawDeg = (yawOf(inst.group) * 180) / Math.PI;
+        const rep = state.importedModelReplacements[inst.instanceId];
+        let curGroup = inst.group;
+        let curName = def;
+        if (rep && rep.group) {
+          curGroup = rep.group;
+          const lib = libModelById(rep.libId);
+          if (lib && SEAT_BLOCK_KEYS[lib.defName]) curName = lib.defName;
+        }
+        curGroup.updateWorldMatrix(true, true);
+        const box = new THREE.Box3().setFromObject(curGroup);
+        const center = box.getCenter(new THREE.Vector3());
+        const yawDeg = (yawOf(curGroup) * 180) / Math.PI;
         const rot = (((180 - yawDeg) % 360) + 360) % 360;
+        let x = center.x * 1000;
+        let y = center.z * 1000;
+        const blk = dwgBlocks[SEAT_BLOCK_KEYS[curName]];
+        if (blk && blk.blockCenter) {
+          const rad = (rot * Math.PI) / 180;
+          const cr = Math.cos(rad), sr = Math.sin(rad);
+          x -= blk.blockCenter[0] * cr - blk.blockCenter[1] * sr;
+          y -= blk.blockCenter[0] * sr + blk.blockCenter[1] * cr;
+        }
         inserts.push({
-          block: def,
-          x: wp.x * 1000,
-          y: wp.z * 1000,
+          block: curName,
+          x,
+          y,
           rot,
         });
       }
@@ -2702,7 +2835,7 @@
       h(Card, { size: "small" },
         h(Space, { direction: "vertical", style: { width: "100%" } },
           h(Button, { type: "primary", block: true, icon: h(I.FileTextOutlined), onClick: exportPlanDxf }, "CAD平面图"),
-          h(Button, { block: true, icon: h(I.FileExcelOutlined), onClick: exportCSV }, "算量算价清单")
+          h(Button, { block: true, icon: h(I.FileExcelOutlined), onClick: exportQTO }, "算量算价清单")
         )
       )
     );
