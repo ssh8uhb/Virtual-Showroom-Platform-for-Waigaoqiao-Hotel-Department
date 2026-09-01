@@ -9,12 +9,12 @@
     "viewBox": [1280, 580],
     "repository": {
       "url": "https://github.com/ssh8uhb/Virtual-Showroom-Platform-for-Waigaoqiao-Hotel-Department.git",
-      "revision": "b41cfb607be0b936b59af395c8b9c300f5519682"
+      "revision": "0c36889173b60f8b6d6ccd512a2c254eb44eaa6c"
     },
     "views": [
       { "id": "main-loop", "label": "渲染与交互闭环", "focus": ["users", "web", "scene", "library", "server"], "note": "从模型加载到在线替换、评审确认的主路径。" },
       { "id": "pipeline", "label": "转换数据管线", "focus": ["authoring", "convert", "scene", "library"], "note": "SketchUp/Rhino 模型经节点化导出器进入场景与构件库。" },
-      { "id": "export", "label": "导出交付", "focus": ["web", "server", "outputs", "cad"], "note": "DXF 平面图与 Excel 清单经本地服务保存后交付船东侧查看。" }
+      { "id": "export", "label": "导出交付", "focus": ["web", "server", "outputs", "cad"], "note": "DXF/Excel/截图/模型副本经本地服务保存后交付船东侧查看。" }
     ]
   },
   "layout": {
@@ -23,14 +23,16 @@
   "components": [
     { "id": "users", "type": "external", "label": "设计师 / 船东", "sublabel": "在线评审与确认", "pos": [20, 80], "size": [150, 64] },
     { "id": "web", "type": "frontend", "label": "POC 演示前端", "sublabel": "Three.js WebGL + AntD", "tag": "实时渲染", "pos": [300, 80], "size": [160, 70], "sources": [
-      { "path": "POC/演示/app.js", "line": 129, "label": "自动加载模型" },
-      { "path": "POC/演示/app.js", "line": 1875, "label": "通用 GLB 导入" }
+      { "path": "POC/演示/app.js", "line": 130, "label": "自动加载模型" },
+      { "path": "POC/演示/app.js", "line": 1936, "label": "通用 GLB 导入" },
+      { "path": "POC/演示/app.js", "line": 1569, "label": "保存模型副本" }
     ] },
     { "id": "server", "type": "backend", "label": "本地演示服务", "sublabel": "serve_demo.mjs :8321", "tag": "静态托管 + 保存", "pos": [580, 80], "size": [150, 64], "sources": [
       { "path": "POC/.poc_build/serve_demo.mjs", "line": 35, "label": "DXF 保存接口" },
-      { "path": "POC/.poc_build/serve_demo.mjs", "line": 50, "label": "Excel 保存接口" }
+      { "path": "POC/.poc_build/serve_demo.mjs", "line": 50, "label": "Excel 保存接口" },
+      { "path": "POC/.poc_build/serve_demo.mjs", "line": 67, "label": "截图保存接口" }
     ] },
-    { "id": "outputs", "type": "database", "label": "导出产物", "sublabel": "DXF / Excel / 截图", "pos": [860, 80], "size": [150, 64], "sources": [
+    { "id": "outputs", "type": "database", "label": "导出产物", "sublabel": "DXF / Excel / 截图 / 副本", "pos": [860, 80], "size": [150, 64], "sources": [
       { "path": "POC/演示/导出文件/Test_001_平面图.dxf", "label": "导出文件目录" }
     ] },
     { "id": "cad", "type": "external", "label": "CAD / Excel", "sublabel": "船东侧打开查看", "pos": [1080, 80], "size": [140, 64] },
@@ -58,14 +60,14 @@
     { "id": "scene-web", "from": "scene", "to": "web", "label": "场景加载", "fromSide": "top", "toSide": "right" },
     { "id": "users-web", "from": "users", "to": "web", "label": "查看 / 替换 / 确认", "variant": "emphasis" },
     { "id": "web-server", "from": "web", "to": "server", "label": "HTTP 请求 + 导出保存" },
-    { "id": "server-outputs", "from": "server", "to": "outputs", "label": "保存 DXF / Excel" },
+    { "id": "server-outputs", "from": "server", "to": "outputs", "label": "保存导出文件" },
     { "id": "outputs-cad", "from": "outputs", "to": "cad", "label": "交付文件" }
   ],
   "cards": [
     { "dot": "emerald", "title": "实时渲染与交互", "items": [
       "Three.js WebGL 实时渲染 SketchUp 模型，保留组件实例与材质",
       "构件/材质两级面板在线替换，3D 点选联动定位",
-      "拍照存版本，支持历史对比与恢复"
+      "人视漫游（1.7m）与无人机视角，重置视角回到默认"
     ] },
     { "dot": "cyan", "title": "数据管线", "items": [
       "SKP/Rhino 经节点化导出器生成 GLB，保留组件名/图层/变换矩阵",
@@ -75,7 +77,7 @@
     { "dot": "amber", "title": "导出闭环", "items": [
       "CAD 平面图使用同名 DWG 图块与地面轮廓线，单位毫米",
       "Excel 算量算价清单随替换结果联动数量与单价",
-      "导出文件经本地服务自动保存到指定目录"
+      "模型副本与截图 PNG 自动保存到导出文件目录"
     ] }
   ]
 }

@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "外高桥造船酒店内装智能可视化平台 · 数据流（POC）",
+    "locale": "zh-CN",
+    "output": "数据流图.html",
+    "quality_profile": "showcase",
+    "viewBox": [1080, 580],
+    "views": [
+      { "id": "pipeline", "label": "模型转换链路", "focus": ["su", "convert", "scene", "library", "render"], "note": "设计模型经节点化转换进入场景与构件库。" },
+      { "id": "collab", "label": "在线评审与替换", "focus": ["reviewer", "render", "panel"], "note": "船东在线查看渲染画面，点选构件后经面板实时替换。" },
+      { "id": "export", "label": "导出交付", "focus": ["panel", "dxf", "qto", "deliver"], "note": "按替换后的模型状态输出平面图与清单。" }
+    ]
+  },
+  "stages": [
+    { "label": "建模" },
+    { "label": "转换" },
+    { "label": "渲染与索引" },
+    { "label": "评审与替换" },
+    { "label": "导出交付" }
+  ],
+  "nodes": [
+    { "id": "su", "type": "external", "label": "SketchUp / Rhino", "sublabel": "设计师建模", "tag": "SKP / 3DM", "stage": 0, "row": 0 },
+    { "id": "convert", "type": "backend", "label": "节点化 GLB 转换", "sublabel": "openskp 导出器", "tag": "组件/图层保留", "stage": 1, "row": 1 },
+    { "id": "scene", "type": "database", "label": "场景模型", "sublabel": "Test_001.glb + manifest", "stage": 2, "row": 0 },
+    { "id": "render", "type": "frontend", "label": "实时渲染引擎", "sublabel": "Three.js WebGL", "tag": "构件索引", "stage": 2, "row": 1 },
+    { "id": "library", "type": "database", "label": "构件库", "sublabel": "构件 GLB + data.js", "stage": 2, "row": 2 },
+    { "id": "reviewer", "type": "external", "label": "设计师 / 船东", "sublabel": "在线评审", "stage": 3, "row": 0 },
+    { "id": "panel", "type": "frontend", "label": "构件 / 材质替换面板", "sublabel": "两级 + 抽屉", "stage": 3, "row": 1 },
+    { "id": "dxf", "type": "backend", "label": "CAD 平面图", "sublabel": "DWG 图块 + 地面轮廓", "stage": 4, "row": 0 },
+    { "id": "deliver", "type": "database", "label": "导出文件目录", "sublabel": "DXF / Excel", "stage": 4, "row": 1 },
+    { "id": "qto", "type": "backend", "label": "算量算价清单", "sublabel": "Excel .xlsx", "stage": 4, "row": 2 }
+  ],
+  "flows": [
+    { "id": "su-convert", "from": "su", "to": "convert", "label": "SKP / 3DM", "classification": "原始模型", "variant": "emphasis" },
+    { "id": "convert-scene", "from": "convert", "to": "scene", "label": "GLB + manifest + 相机", "classification": "场景数据" },
+    { "id": "convert-library", "from": "convert", "to": "library", "label": "构件 GLB", "classification": "构件库" },
+    { "id": "scene-render", "from": "scene", "to": "render", "label": "场景节点 / 材质组", "classification": "运行时加载" },
+    { "id": "library-render", "from": "library", "to": "render", "label": "构件模型 / 元数据", "classification": "运行时加载", "variant": "dashed" },
+    { "id": "render-reviewer", "from": "render", "to": "reviewer", "label": "实时渲染画面", "classification": "评审视图", "variant": "emphasis" },
+    { "id": "render-panel", "from": "render", "to": "panel", "label": "点选构件 / 材质", "classification": "选中状态", "fromSide": "right", "toSide": "left", "route": "straight", "labelDy": 34 },
+    { "id": "panel-render", "from": "panel", "to": "render", "label": "替换 / 换色指令", "classification": "场景更新", "route": "bottom-channel", "labelDy": 28 },
+    { "id": "panel-dxf", "from": "panel", "to": "dxf", "label": "替换后模型状态", "classification": "平面图输入" },
+    { "id": "panel-qto", "from": "panel", "to": "qto", "label": "替换后数量 / 单价", "classification": "清单输入" },
+    { "id": "dxf-deliver", "from": "dxf", "to": "deliver", "label": "Test_001_平面图.dxf", "classification": "交付物" },
+    { "id": "qto-deliver", "from": "qto", "to": "deliver", "label": "算量算价清单.xlsx", "classification": "交付物" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "主数据路径", "items": [
+      "设计模型 → 节点化 GLB → 实时渲染 → 在线替换 → 导出 DXF / Excel",
+      "主路径从左到右清晰，旁路（构件库、版本、图块）不干扰主线",
+      "标签描述数据语义而非通用 API 动词"
+    ] },
+    { "dot": "cyan", "title": "运行时状态", "items": [
+      "3D 点选联动两级面板，替换按实例独立生效",
+      "替换/换色指令实时写回渲染场景",
+      "替换记录支持一键还原"
+    ] },
+    { "dot": "amber", "title": "导出闭环", "items": [
+      "CAD 平面图使用同名 DWG 图块与地面轮廓线",
+      "Excel 清单数量/单价随替换结果联动",
+      "导出文件自动保存到指定目录，交付船东查看"
+    ] }
+  ]
+}

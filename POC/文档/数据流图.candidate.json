@@ -10,7 +10,7 @@
     "views": [
       { "id": "pipeline", "label": "模型转换链路", "focus": ["su", "convert", "scene", "library", "render"], "note": "设计模型经节点化转换进入场景与构件库。" },
       { "id": "collab", "label": "在线评审与替换", "focus": ["reviewer", "render", "panel"], "note": "船东在线查看渲染画面，点选构件后经面板实时替换。" },
-      { "id": "export", "label": "导出交付", "focus": ["panel", "dxf", "qto", "deliver"], "note": "按替换后的模型状态输出平面图与清单。" }
+      { "id": "export", "label": "导出交付", "focus": ["panel", "render", "dxf", "qto", "deliver"], "note": "按替换后的模型状态输出平面图/清单/模型副本与截图。" }
     ]
   },
   "stages": [
@@ -29,7 +29,7 @@
     { "id": "reviewer", "type": "external", "label": "设计师 / 船东", "sublabel": "在线评审", "stage": 3, "row": 0 },
     { "id": "panel", "type": "frontend", "label": "构件 / 材质替换面板", "sublabel": "两级 + 抽屉", "stage": 3, "row": 1 },
     { "id": "dxf", "type": "backend", "label": "CAD 平面图", "sublabel": "DWG 图块 + 地面轮廓", "stage": 4, "row": 0 },
-    { "id": "deliver", "type": "database", "label": "导出文件目录", "sublabel": "DXF / Excel", "stage": 4, "row": 1 },
+    { "id": "deliver", "type": "database", "label": "导出文件目录", "sublabel": "DXF / Excel / 截图", "stage": 4, "row": 1 },
     { "id": "qto", "type": "backend", "label": "算量算价清单", "sublabel": "Excel .xlsx", "stage": 4, "row": 2 }
   ],
   "flows": [
@@ -60,7 +60,7 @@
     { "dot": "amber", "title": "导出闭环", "items": [
       "CAD 平面图使用同名 DWG 图块与地面轮廓线",
       "Excel 清单数量/单价随替换结果联动",
-      "导出文件自动保存到指定目录，交付船东查看"
+      "模型副本与截图 PNG 自动保存到导出文件目录"
     ] }
   ]
 }

@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "外高桥造船酒店内装智能可视化平台 · POC 系统架构",
+    "locale": "zh-CN",
+    "output": "架构图.html",
+    "quality_profile": "showcase",
+    "viewBox": [1280, 580],
+    "repository": {
+      "url": "https://github.com/ssh8uhb/Virtual-Showroom-Platform-for-Waigaoqiao-Hotel-Department.git",
+      "revision": "b41cfb607be0b936b59af395c8b9c300f5519682"
+    },
+    "views": [
+      { "id": "main-loop", "label": "渲染与交互闭环", "focus": ["users", "web", "scene", "library", "server"], "note": "从模型加载到在线替换、评审确认的主路径。" },
+      { "id": "pipeline", "label": "转换数据管线", "focus": ["authoring", "convert", "scene", "library"], "note": "SketchUp/Rhino 模型经节点化导出器进入场景与构件库。" },
+      { "id": "export", "label": "导出交付", "focus": ["web", "server", "outputs", "cad"], "note": "DXF 平面图与 Excel 清单经本地服务保存后交付船东侧查看。" }
+    ]
+  },
+  "layout": {
+    "mode": "grid"
+  },
+  "components": [
+    { "id": "users", "type": "external", "label": "设计师 / 船东", "sublabel": "在线评审与确认", "pos": [20, 80], "size": [150, 64] },
+    { "id": "web", "type": "frontend", "label": "POC 演示前端", "sublabel": "Three.js WebGL + AntD", "tag": "实时渲染", "pos": [300, 80], "size": [160, 70], "sources": [
+      { "path": "POC/演示/app.js", "line": 129, "label": "自动加载模型" },
+      { "path": "POC/演示/app.js", "line": 1875, "label": "通用 GLB 导入" }
+    ] },
+    { "id": "server", "type": "backend", "label": "本地演示服务", "sublabel": "serve_demo.mjs :8321", "tag": "静态托管 + 保存", "pos": [580, 80], "size": [150, 64], "sources": [
+      { "path": "POC/.poc_build/serve_demo.mjs", "line": 35, "label": "DXF 保存接口" },
+      { "path": "POC/.poc_build/serve_demo.mjs", "line": 50, "label": "Excel 保存接口" }
+    ] },
+    { "id": "outputs", "type": "database", "label": "导出产物", "sublabel": "DXF / Excel / 截图", "pos": [860, 80], "size": [150, 64], "sources": [
+      { "path": "POC/演示/导出文件/Test_001_平面图.dxf", "label": "导出文件目录" }
+    ] },
+    { "id": "cad", "type": "external", "label": "CAD / Excel", "sublabel": "船东侧打开查看", "pos": [1080, 80], "size": [140, 64] },
+    { "id": "library", "type": "database", "label": "构件库与元数据", "sublabel": "构件 GLB + data.js", "pos": [300, 300], "size": [150, 70], "sources": [
+      { "path": "POC/演示/data.js", "line": 85, "label": "库件注册" }
+    ] },
+    { "id": "convert", "type": "backend", "label": "离线转换管线", "sublabel": "openskp 节点化导出器", "tag": "组件/图层保留", "pos": [580, 300], "size": [160, 70], "sources": [
+      { "path": "POC/.poc_build/convert_test001.py", "line": 139, "label": "场景转换入口" },
+      { "path": "POC/.poc_build/convert_library.py", "line": 29, "label": "构件库转换入口" }
+    ] },
+    { "id": "scene", "type": "database", "label": "场景模型", "sublabel": "Test_001.glb + manifest", "pos": [860, 300], "size": [160, 70], "sources": [
+      { "path": "POC/演示/models/Test_001.glb", "label": "场景 GLB" }
+    ] },
+    { "id": "authoring", "type": "external", "label": "设计工具", "sublabel": "SketchUp / Rhino", "tag": "SKP / 3DM", "pos": [580, 480], "size": [150, 64] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "离线转换与素材库（POC/.poc_build + models）", "wraps": ["convert", "scene", "library"] },
+    { "kind": "region", "label": "浏览器端演示（POC/演示）", "wraps": ["web", "server"] }
+  ],
+  "connections": [
+    { "id": "authoring-convert", "from": "authoring", "to": "convert", "label": "SKP / 3DM", "variant": "emphasis", "fromSide": "top", "toSide": "bottom" },
+    { "id": "convert-library", "from": "convert", "to": "library", "label": "构件 GLB + 元数据" },
+    { "id": "convert-scene", "from": "convert", "to": "scene", "label": "GLB + manifest + 相机" },
+    { "id": "library-web", "from": "library", "to": "web", "label": "构件 / 材质文件", "variant": "dashed", "fromSide": "top", "toSide": "bottom", "labelAt": [392, 186] },
+    { "id": "scene-web", "from": "scene", "to": "web", "label": "场景加载", "fromSide": "top", "toSide": "right" },
+    { "id": "users-web", "from": "users", "to": "web", "label": "查看 / 替换 / 确认", "variant": "emphasis" },
+    { "id": "web-server", "from": "web", "to": "server", "label": "HTTP 请求 + 导出保存" },
+    { "id": "server-outputs", "from": "server", "to": "outputs", "label": "保存 DXF / Excel" },
+    { "id": "outputs-cad", "from": "outputs", "to": "cad", "label": "交付文件" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "实时渲染与交互", "items": [
+      "Three.js WebGL 实时渲染 SketchUp 模型，保留组件实例与材质",
+      "构件/材质两级面板在线替换，3D 点选联动定位",
+      "拍照存版本，支持历史对比与恢复"
+    ] },
+    { "dot": "cyan", "title": "数据管线", "items": [
+      "SKP/Rhino 经节点化导出器生成 GLB，保留组件名/图层/变换矩阵",
+      "manifest 构件索引 + 相机预设 JSON",
+      "构件库与材质库由 data.js 统一注册，价格/规格可配"
+    ] },
+    { "dot": "amber", "title": "导出闭环", "items": [
+      "CAD 平面图使用同名 DWG 图块与地面轮廓线，单位毫米",
+      "Excel 算量算价清单随替换结果联动数量与单价",
+      "导出文件经本地服务自动保存到指定目录"
+    ] }
+  ]
+}
