@@ -13,7 +13,7 @@ await page.goto(url, { waitUntil: "load" });
 await page.waitForTimeout(1500);
 await page.click('.nav-item:has-text("文件")');
 await page.waitForTimeout(200);
-await page.setInputFiles(".t001-upload input[type=file]", glb);
+await page.setInputFiles(".glb-upload input[type=file]", glb);
 await page.waitForTimeout(4000);
 
 // 4:3 视口下的效果图角度（A：eye=bd）

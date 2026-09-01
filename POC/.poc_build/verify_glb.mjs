@@ -76,7 +76,7 @@ report.lightImported = await page.evaluate(() => {
 });
 
 /* 5. 返回内置场景 */
-await page.click('button:has-text("返回示例场景")');
+await page.evaluate(() => window.__POC_APP__.backToBuiltin());
 await page.waitForTimeout(400);
 report.backToBuiltin = await page.evaluate(() => {
   const st = window.__POC_APP__.getState();

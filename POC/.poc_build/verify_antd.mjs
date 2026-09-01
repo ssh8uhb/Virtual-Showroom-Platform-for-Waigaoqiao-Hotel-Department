@@ -51,12 +51,13 @@ await page.waitForTimeout(300);
 report.filePanel = await page.evaluate(() => ({
   cards: document.querySelectorAll(".panel-scroll .ant-card").length,
   title: document.querySelector(".panel-scroll .ant-card-title, .panel-scroll > div > div > span")?.textContent || "",
+  cardTitles: [...document.querySelectorAll(".panel-scroll .ant-card .ant-card-head-title")].map((e) => e.textContent),
 }));
 await page.evaluate(() => window.__POC_APP__.snapshot());
 await page.waitForTimeout(200);
 report.snapshots = await page.evaluate(() => window.__POC_APP__.getState().snapshots.length);
 await page.evaluate(() => window.__POC_APP__.confirm());
-report.statusConfirmed = await page.evaluate(() => document.body.innerText.includes("已确认"));
+report.statusConfirmed = await page.evaluate(() => window.__POC_APP__.getState().scene.status === "confirmed");
 await page.screenshot({ path: `${out}/antd_01_file.png` });
 
 /* 3. 浏览模式 */

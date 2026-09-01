@@ -91,7 +91,8 @@
   const SU_TEST001_SCALE = 0.001; // openskp 导出的 GLB 为毫米，这里换算为米
 
   function isTest001(fileName) {
-    return /test[_\- ]?001/i.test(fileName || "");
+    const n = fileName || "";
+    return /test[_\- ]?001/i.test(n) && !/(副本|已保存|模型副本)/.test(n);
   }
 
   /* ============ 真实模型默认加载（IndexedDB 缓存 + http 自动获取） ============ */
@@ -1557,6 +1558,58 @@
     return exportCSV();
   }
 
+  /* ================= 保存当前模型副本（GLB，含替换与材质状态） ================= */
+  function exportSceneGlb() {
+    if (!threeApi || !state.importedComponents || !THREE.GLTFExporter) {
+      toast("请先加载模型", "导入模型后可保存当前模型副本", "warn");
+      return;
+    }
+    toast("正在保存模型副本…", "", "warn");
+    const scene = threeApi.scene;
+    const gltfRoot = threeApi.gltfRoot;
+    const repGroups = Object.values(state.importedModelReplacements || {}).map((r) => r && r.group).filter(Boolean);
+    // 临时把 gltfRoot 与替换件挂到导出容器（不克隆大模型），导出完成后再还原到场景
+    const tmp = new THREE.Group();
+    tmp.name = "saved-scene";
+    tmp.userData.camera = SU_TEST001_CAMERA;
+    if (gltfRoot && gltfRoot.parent === scene) {
+      scene.remove(gltfRoot);
+      tmp.add(gltfRoot);
+    }
+    for (const g of repGroups) {
+      if (g && g.parent === scene) {
+        scene.remove(g);
+        tmp.add(g);
+      }
+    }
+    if (tmp.children.length && scene) scene.add(tmp);
+    const restore = () => {
+      try {
+        if (tmp.parent) scene.remove(tmp);
+        if (gltfRoot && gltfRoot.parent !== scene) { tmp.remove(gltfRoot); scene.add(gltfRoot); }
+        for (const g of repGroups) {
+          if (g && g.parent !== scene) { tmp.remove(g); scene.add(g); }
+        }
+      } catch (e) { /* 还原失败不影响已有结果 */ }
+    };
+    const exporter = new THREE.GLTFExporter();
+    exporter.parse(tmp, (result) => {
+      restore();
+      const isBin = result instanceof ArrayBuffer;
+      const blob = isBin
+        ? new Blob([result], { type: "model/gltf-binary" })
+        : new Blob([JSON.stringify(result)], { type: "model/gltf+json" });
+      const base = (state.importedModel && state.importedModel.name ? state.importedModel.name : "模型").replace(/\.glb$/i, "");
+      const fname = `${base}_副本.glb`;
+      download(blob, fname);
+      log("保存模型副本（含当前替换与材质状态）");
+      toast("模型副本已保存", fname);
+    }, (err) => {
+      restore();
+      toast("保存失败", (err && err.message) || String(err), "err");
+    }, { binary: true, onlyVisible: true });
+  }
+
   function exportPlanPng() {
     const cv = document.getElementById("planCanvas");
     if (!cv) return;
@@ -1901,7 +1954,7 @@
     try {
       loader.parse(arrayBuffer, "", (gltf) => {
         api.gltfRoot.add(gltf.scene);
-        if (scale !== 1) api.gltfRoot.scale.setScalar(scale);
+        api.gltfRoot.scale.setScalar(scale);
         postProcessImportedScene(gltf.scene);
         state.finishCatalog = null;
         state.finishAreas = {};
@@ -1913,9 +1966,16 @@
         state.libModelCache = {};
         state.libStatus = {};
         state.importedModelReplacements = {};
-        if (preset) {
-          api.applySceneCamera(preset);
-          state.importedScene = preset.scene;
+        let cam = gltf.scene.userData && gltf.scene.userData.camera;
+        if (!cam) {
+          for (const c of gltf.scene.children) {
+            if (c.userData && c.userData.camera) { cam = c.userData.camera; break; }
+          }
+        }
+        cam = cam || preset;
+        if (cam) {
+          api.applySceneCamera(cam);
+          state.importedScene = cam.scene;
         } else {
           api.fitCamera(api.gltfRoot);
         }
@@ -2173,24 +2233,9 @@
   }
 
   function FilePanel() {
-    const readJson = (file) => {
-      const rd = new FileReader();
-      rd.onload = () => {
-        try { importSceneJson(JSON.parse(rd.result)); } catch { toast("场景文件解析失败", "请提供符合 POC 场景结构的 JSON", "err"); }
-      };
-      rd.readAsText(file);
-    };
-    const versions = [...state.snapshots].reverse();
     return h("div", { style: { display: "flex", flexDirection: "column", gap: 16 } },
-      h(Card, { size: "small", title: "导入模型" },
-        h(Space, { direction: "vertical", style: { width: "100%" } },
-          h(Button, { block: true, icon: h(I.HomeOutlined), onClick: () => loadScene("cabin") }, "标准邮轮客房（双人舱）— A-301"),
-          h(Button, { block: true, icon: h(I.HomeOutlined), onClick: () => loadScene("suite") }, "豪华套房（带卫浴）— B-202"),
-          h(Upload, {
-            showUploadList: false,
-            customRequest: ({ file, onSuccess }) => { readJson(file); onSuccess && onSuccess(); },
-          }, h(Button, { block: true, icon: h(I.UploadOutlined) }, "导入本地场景 JSON"))
-          ,
+      h(Card, { size: "small", title: "文件管理" },
+        h("div", { style: { display: "flex", gap: 8 } },
           h(Upload, {
             className: "glb-upload",
             showUploadList: false,
@@ -2200,48 +2245,9 @@
               rd.onload = () => { importGlb(rd.result, file.name); onSuccess && onSuccess(); };
               rd.readAsArrayBuffer(file);
             },
-          }, h(Button, { block: true, icon: h(I.ImportOutlined), type: "primary" }, "导入 SketchUp 模型(.glb)")),
-          h(Upload, {
-            className: "t001-upload",
-            showUploadList: false,
-            accept: ".glb",
-            customRequest: ({ file, onSuccess }) => {
-              const rd = new FileReader();
-              rd.onload = () => { importGlb(rd.result, file.name); onSuccess && onSuccess(); };
-              rd.readAsArrayBuffer(file);
-            },
-          }, h(Button, { block: true, icon: h(I.PictureOutlined) }, "预置：Test_001（效果图角度）")),
-          h("div", { style: { fontSize: 12, color: "#86909C", lineHeight: 1.5 } },
-            "预置模型请选择 POC/演示/models/Test_001.glb，加载后自动套用 SU 场景「效果图角度」作为起始视角。")
+          }, h(Button, { block: true, style: { flex: 1 }, icon: h(I.FolderOpenOutlined), type: "primary" }, "打开文件")),
+          h(Button, { block: true, style: { flex: 1 }, icon: h(I.SaveOutlined), onClick: exportSceneGlb }, "保存文件")
         )
-      ),
-      h(Card, { size: "small", title: "版本管理" },
-        h(Space, { style: { marginBottom: 12 } },
-          h(Button, { type: "primary", icon: h(I.SaveOutlined), onClick: () => saveSnapshot() }, "保存快照"),
-          h(Button, { icon: h(I.CheckCircleOutlined), onClick: confirmVersion }, "确认版本")
-        ),
-        versions.length === 0
-          ? h(Empty, { image: Empty.PRESENTED_IMAGE_SIMPLE, description: "暂无版本快照" })
-          : versions.map((s) => h(Card, {
-            key: s.version, size: "small",
-            style: { marginBottom: 8, background: "#FAFAFA" },
-            title: h(Space, { size: 8 },
-              h("span", null, `v${s.version}`),
-              h(Tag, { color: s.status === "confirmed" ? "green" : "orange" }, s.status === "confirmed" ? "已确认" : "待确认"),
-              s.image ? h(Tooltip, { title: "含渲染截图" }, h(I.PictureOutlined)) : null
-            ),
-            extra: h(Space, { size: 4 },
-              h(Button, { size: "small", onClick: () => restoreSnapshot(s) }, "恢复"),
-              h(Button, { size: "small", onClick: () => diffSnapshot(s) }, "对比"),
-              h(Button, { size: "small", type: "primary", ghost: true, onClick: () => confirmSnapshot(s) }, "确认")
-            ),
-          },
-            h("div", { style: { fontSize: 12, color: "#86909C" } },
-              `${s.time} · ${s.operator} · ${s.changeSummary}`,
-              s.image ? h("img", { src: s.image, style: { width: "100%", marginTop: 8, borderRadius: 4, maxHeight: 120, objectFit: "cover" } }) : null,
-              s.renderComment ? h("div", { style: { marginTop: 6, color: "#4E5969" } }, `评论：${s.renderComment}`) : null
-            )
-          ))
       ),
       h(Card, { size: "small", title: "操作历史" },
         h(Timeline, { style: { marginTop: 8 } },
@@ -2962,15 +2968,6 @@
                 ? h(Tag, { color: "blue", style: { position: "absolute", top: 12, left: 12, zIndex: 7 } },
                   "🚶 人视漫游中 · WASD 移动 / 拖拽转头")
                 : null,
-              state.importedModel
-                ? h("div", {
-                  style: { position: "absolute", top: 12, left: 12, zIndex: 7, display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" },
-                },
-                  h(Tag, { color: "blue" },
-                    `已导入模型：${state.importedModel.name}（展示模式${state.importedScene ? ` · 起始视角：${state.importedScene}` : ""}）`),
-                  h(Button, { size: "small", icon: h(I.UndoOutlined), onClick: backToBuiltin }, "返回示例场景")
-                )
-                : null,
               state.importedSelection
                 ? h(Tag, { color: "geekblue", style: { position: "absolute", left: 12, bottom: 44, zIndex: 7 } },
                   state.importedSelection.type === "node"
@@ -2979,10 +2976,6 @@
                     ? `选中构件：${state.importedSelection.name}${state.importedSelection.definitionName && state.importedSelection.definitionName !== state.importedSelection.name ? `（${state.importedSelection.definitionName}）` : ""}`
                     : `选中材质：${state.importedSelection.materialName}`)
                 : null,
-              h("div", { id: "viewHint" },
-                state.renderMode === "imported"
-                  ? "拖拽旋转 · 滚轮缩放 · Shift/右键平移 · 点击构件/墙顶地，可在对应面板中替换"
-                  : "拖拽旋转 · 滚轮缩放 · Shift+拖拽平移 · 点击构件/墙面查看与替换"),
               bubble
                 ? h("div", {
                   id: "itemBubble",
@@ -3038,7 +3031,7 @@
     snapshot: saveSnapshot,
     importGlb: (arrayBuffer, fileName, opts) => importGlb(arrayBuffer, fileName, opts),
     loadTest001: () => {
-      const input = document.querySelector(".t001-upload input[type=file]");
+      const input = document.querySelector(".glb-upload input[type=file]");
       if (input) input.click();
     },
     selectImportedComponent: (instanceId) => selectImportedComponent(instanceId),

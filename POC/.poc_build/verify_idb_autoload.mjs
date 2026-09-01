@@ -19,7 +19,7 @@ await page1.goto(url, { waitUntil: "load" });
 await page1.waitForTimeout(1500);
 await page1.click('.nav-item:has-text("文件")');
 await page1.waitForTimeout(200);
-await page1.setInputFiles(".t001-upload input[type=file]", glb);
+await page1.setInputFiles(".glb-upload input[type=file]", glb);
 for (let i = 0; i < 80; i++) {
   const mode = await page1.evaluate(() => window.__POC_APP__.getState().renderMode);
   if (mode === "imported") break;

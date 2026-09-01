@@ -13,7 +13,7 @@ await page.goto(url, { waitUntil: "load" });
 await page.waitForTimeout(1500);
 await page.click('.nav-item:has-text("文件")');
 await page.waitForTimeout(200);
-await page.setInputFiles(".t001-upload input[type=file]", glb);
+await page.setInputFiles(".glb-upload input[type=file]", glb);
 await page.waitForTimeout(4000);
 
 // SU 页面相机（已换算为 Y-up 米制：SU (x,y,z) -> (x, z, -y)，eye=bd34）

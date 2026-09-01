@@ -10,7 +10,7 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
 await page.goto(url, { waitUntil: "load" });
 await page.waitForTimeout(1200);
 await page.click('.nav-item:has-text("文件")');
-await page.setInputFiles(".t001-upload input[type=file]", glb);
+await page.setInputFiles(".glb-upload input[type=file]", glb);
 for (let i = 0; i < 100; i++) {
   const mode = await page.evaluate(() => window.__POC_APP__.getState().renderMode);
   if (mode === "imported") break;

@@ -18,7 +18,7 @@ await page.waitForTimeout(1500);
 const t0 = Date.now();
 await page.click('.nav-item:has-text("文件")');
 await page.waitForTimeout(200);
-await page.setInputFiles(".t001-upload input[type=file]", glb);
+await page.setInputFiles(".glb-upload input[type=file]", glb);
 await page.waitForTimeout(500);
 const t1 = Date.now();
 // wait until renderMode is imported
