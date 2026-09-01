@@ -141,7 +141,7 @@ report.shot = { name: shotName, bytes: fs.statSync(shotPath).size, isPng: shotNa
 fs.rmSync(shotPath, { force: true });
 
 /* 8. 导出 */
-await page.click('.nav-item:has-text("导出")');
+await page.click('.nav-item:has-text("文件")');
 await page.waitForTimeout(300);
 report.exportPanel = await page.evaluate(() => {
   const text = document.querySelector(".panel-scroll").innerText;

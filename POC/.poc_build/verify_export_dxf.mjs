@@ -23,7 +23,7 @@ for (let i = 0; i < 120; i++) {
 await page.waitForTimeout(1200);
 
 const report = {};
-await page.click('.nav-item:has-text("导出")');
+await page.click('.nav-item:has-text("文件")');
 await page.waitForTimeout(400);
 report.panel = await page.evaluate(() => ({
   buttons: [...document.querySelectorAll(".panel-scroll button")].map((e) => e.innerText.trim()).filter(Boolean),

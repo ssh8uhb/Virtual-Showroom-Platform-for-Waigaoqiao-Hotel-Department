@@ -23,10 +23,10 @@ await page.waitForTimeout(1500);
 
 async function exportDxf() {
   for (let i = 0; i < 3; i++) {
-    await page.click('.nav-item:has-text("导出")');
+    await page.click('.nav-item:has-text("文件")');
     await page.waitForTimeout(600);
     const st = await page.evaluate(() => window.__POC_APP__.getState().activeTool);
-    if (st === "export") break;
+    if (st === "file") break;
   }
   const btns = await page.evaluate(() => [...document.querySelectorAll(".panel-scroll button")].map((e) => e.innerText.trim()).filter(Boolean));
   if (!btns.some((t) => t.includes("CAD"))) {

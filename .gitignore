@@ -18,3 +18,9 @@ POC/.poc_build/tools/
 # CAD 锁文件
 *.dwl
 *.dwl2
+
+# Office 临时文件
+~$*
+
+# 拍照生成的截图（导出文件目录）
+POC/演示/导出文件/截图_*.png

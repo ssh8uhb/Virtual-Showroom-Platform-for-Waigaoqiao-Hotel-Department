@@ -22,7 +22,7 @@ for (let i = 0; i < 120; i++) {
 }
 await page.waitForTimeout(1500);
 
-await page.click('.nav-item:has-text("导出")');
+await page.click('.nav-item:has-text("文件")');
 await page.waitForTimeout(400);
 
 const dlPath = path.join(os.tmpdir(), "test001_plan.dxf");

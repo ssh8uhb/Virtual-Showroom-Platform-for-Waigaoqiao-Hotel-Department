@@ -27,10 +27,10 @@ await page.waitForTimeout(1500);
 
 async function exportQto() {
   for (let i = 0; i < 3; i++) {
-    await page.click('.nav-item:has-text("导出")');
+    await page.click('.nav-item:has-text("文件")');
     await page.waitForTimeout(600);
     const st = await page.evaluate(() => window.__POC_APP__.getState().activeTool);
-    if (st === "export") break;
+    if (st === "file") break;
   }
   const dlPath = path.join(os.tmpdir(), `qto_${Date.now()}.xlsx`);
   const [download] = await Promise.all([

@@ -25,7 +25,6 @@
     { key: "component", icon: "AppstoreOutlined", label: "模型" },
     { key: "light", icon: "BulbOutlined", label: "灯光" },
     { key: "render", icon: "CameraOutlined", label: "拍照" },
-    { key: "export", icon: "DownloadOutlined", label: "导出" },
   ];
   const PANEL_TITLES = {
     file: "文件",
@@ -34,7 +33,6 @@
     component: "模型替换",
     light: "调整光源 / 灯光",
     render: "渲染出图",
-    export: "导出清单 / 二维图纸",
   };
 
   /* ================= 核心状态 ================= */
@@ -649,6 +647,9 @@
     }
   }
 
+  const THUMB_FALLBACK = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAaElEQVR4nNXOwQkAIBDAsNr9hxXBv0PcQ5oJsva5lEmcxEmcxEmcxEmcxEmcxEmcxEmcxEmcxEmcxEmcxEmcxEmcxEmcxEmcxEmcxEmcxEmcxEmcxEmcxEmcxEmcxPk7MPUAsjADN9yMV/EAAAAASUVORK5CYII=";
+  const THUMB_CACHE_V = "?v=20260901";
+
   function FinishThumb({ thumbKey, group, width = 132, height = 92 }) {
     const [url, setUrl] = useState(null);
     useEffect(() => {
@@ -691,7 +692,11 @@
           borderRadius: 4, overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center",
         },
       },
-        h("img", { src, alt: defName, style: { width: "100%", height: "100%", objectFit: "cover", display: "block" } })
+        h("img", {
+          src: src.indexOf("data:") === 0 ? src : src + THUMB_CACHE_V, alt: defName,
+          style: { width: "100%", height: "100%", objectFit: "cover", display: "block" },
+          onError: (e) => { e.currentTarget.onerror = null; e.currentTarget.src = THUMB_FALLBACK; },
+        })
       );
     }
     return h(FinishThumb, { thumbKey: thumbKey || `def:${defName}@${width}x${height}`, group: thumbGroup, width, height });
@@ -836,7 +841,11 @@
       },
     },
       src
-        ? h("img", { src, alt: "", style: { width: "100%", height: "100%", objectFit: "cover", display: "block" } })
+        ? h("img", {
+          src: src.indexOf("data:") === 0 ? src : src + THUMB_CACHE_V, alt: "",
+          style: { width: "100%", height: "100%", objectFit: "cover", display: "block" },
+          onError: (e) => { e.currentTarget.onerror = null; e.currentTarget.src = THUMB_FALLBACK; },
+        })
         : h("span", { style: { fontSize: 11, color: "#86909C" } }, "无图")
     );
   }
@@ -2275,6 +2284,12 @@
           h(Button, { block: true, style: { flex: 1 }, icon: h(I.SaveOutlined), onClick: exportSceneGlb }, "保存文件")
         )
       ),
+      h(Card, { size: "small", title: "文件导出" },
+        h("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
+          h(Button, { type: "primary", block: true, icon: h(I.FileTextOutlined), onClick: exportPlanDxf }, "CAD平面图"),
+          h(Button, { block: true, icon: h(I.FileExcelOutlined), onClick: exportQTO }, "算量算价清单")
+        )
+      ),
       h(Card, { size: "small", title: "操作历史" },
         h(Timeline, { style: { marginTop: 8 } },
           state.logs.slice(0, 20).map((l, i) => h(Timeline.Item, { key: i, color: i === 0 ? "blue" : "gray" },
@@ -2819,17 +2834,6 @@
     }, "拍照");
   }
 
-  function ExportPanel() {
-    return h("div", { style: { display: "flex", flexDirection: "column", gap: 12 } },
-      h(Card, { size: "small" },
-        h(Space, { direction: "vertical", style: { width: "100%" } },
-          h(Button, { type: "primary", block: true, icon: h(I.FileTextOutlined), onClick: exportPlanDxf }, "CAD平面图"),
-          h(Button, { block: true, icon: h(I.FileExcelOutlined), onClick: exportQTO }, "算量算价清单")
-        )
-      )
-    );
-  }
-
   const PANELS = {
     file: FilePanel,
     view: ViewPanel,
@@ -2837,7 +2841,6 @@
     component: ComponentPanel,
     light: LightPanel,
     render: RenderPanel,
-    export: ExportPanel,
   };
 
   function App() {
