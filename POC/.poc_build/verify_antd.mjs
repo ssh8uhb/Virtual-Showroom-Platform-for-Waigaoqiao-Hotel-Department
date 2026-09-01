@@ -1,10 +1,14 @@
 import { chromium } from "playwright";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const url = "file:///D:/Work/Project/20260807_外高桥造船酒店内装项目/POC/%E6%BC%94%E7%A4%BA/index.html";
 const out = "D:/Work/Project/20260807_外高桥造船酒店内装项目/POC/.poc_build";
 const browser = await chromium.launch({
   executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe",
   headless: true,
+  acceptDownloads: true,
 });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 860 } });
 const page = await ctx.newPage();
@@ -126,13 +130,15 @@ await page.screenshot({ path: `${out}/antd_04_light.png` });
 
 /* 7. 渲染出图 */
 await page.click('.nav-item:has-text("拍照")');
-await page.click('button:has-text("截取当前渲染画面")');
-await page.waitForTimeout(400);
-report.shotImg = (await page.locator(".ant-card", { hasText: "实时渲染截图" }).locator('img[src^="data:image/png"]').count()) > 0;
-await page.fill('input[placeholder*="对这张图添加评论"]', "本版三人沙发方案，请船东确认");
-await page.click('button:has-text("保存到选中的版本")');
-await page.waitForTimeout(300);
-report.renderShots = await page.evaluate(() => window.__POC_APP__.getState().renderShots.length);
+const [shotDl] = await Promise.all([
+  page.waitForEvent("download"),
+  page.click('.panel-scroll button:has-text("拍照")'),
+]);
+const shotName = shotDl.suggestedFilename();
+const shotPath = path.join(os.tmpdir(), shotName);
+await shotDl.saveAs(shotPath);
+report.shot = { name: shotName, bytes: fs.statSync(shotPath).size, isPng: shotName.endsWith(".png") };
+fs.rmSync(shotPath, { force: true });
 
 /* 8. 导出 */
 await page.click('.nav-item:has-text("导出")');

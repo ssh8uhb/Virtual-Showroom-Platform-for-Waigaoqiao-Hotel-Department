@@ -1245,11 +1245,18 @@
 
   /* ================= 浏览模式 ================= */
   function enterViewMode(mode) {
-    if (state.renderMode === "imported" && mode === "walk") {
-      toast("展示模式不支持人视漫游", "已导入模型请使用拖拽/缩放浏览", "warn");
+    state.viewMode = mode;
+    if (state.renderMode === "imported" && threeApi) {
+      if (mode === "walk") {
+        threeApi.camera.position.y = 1.7;
+        toast("已进入人视漫游", "视角高度固定 1.7m");
+      } else {
+        toast("已切换无人机视角", "视角高度自由");
+      }
+      log(`切换浏览模式：${mode === "walk" ? "人视漫游" : "无人机视角"}`);
+      uiTick();
       return;
     }
-    state.viewMode = mode;
     if (mode === "walk") {
       const r = state.scene.room;
       renderer.target = [r.width / 2, 1.55, r.length / 2];
@@ -1872,6 +1879,7 @@
 
     renderer.setAnimationLoop(() => {
       controls.update();
+      if (state.renderMode === "imported" && state.viewMode === "walk") camera.position.y = 1.7;
       renderer.render(scene, camera);
     });
 
@@ -1973,6 +1981,7 @@
           }
         }
         cam = cam || preset;
+        state.importedDefaultCamera = cam || null;
         if (cam) {
           api.applySceneCamera(cam);
           state.importedScene = cam.scene;
@@ -2038,6 +2047,23 @@
   function captureActiveCanvas() {
     if (state.renderMode === "imported" && threeApi) return threeApi.renderer.domElement.toDataURL("image/png");
     return renderer.canvas.toDataURL("image/png");
+  }
+
+  function saveShotToExportDir(dataUrl) {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const name = `截图_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}.png`;
+    const bin = atob(dataUrl.split(",")[1] || "");
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    if (location.protocol === "http:" || location.protocol === "https:") {
+      fetch(`api/export-shot-save?name=${encodeURIComponent(name)}`, { method: "POST", body: arr })
+        .then(() => log(`截图已保存到导出文件：${name}`))
+        .catch(() => {});
+    } else {
+      download(new Blob([arr], { type: "image/png" }), name);
+    }
+    return name;
   }
 
   /* ================= 渲染刷新 ================= */
@@ -2260,44 +2286,30 @@
   }
 
   function ViewPanel() {
-    const walk = state.viewMode === "walk";
     const imported = state.renderMode === "imported";
     return h("div", { style: { display: "flex", flexDirection: "column", gap: 16 } },
       h(Card, { size: "small", title: "浏览模式" },
-        h(Radio.Group, {
-          value: state.viewMode, optionType: "button", buttonStyle: "solid",
-          onChange: (e) => enterViewMode(e.target.value),
-        },
-          h(Radio.Button, { value: "walk", disabled: imported }, "人视漫游"),
-          h(Radio.Button, { value: "drone" }, "无人机视角")
-        ),
-        h(Space, { style: { marginTop: 12, width: "100%", justifyContent: "space-between" } },
+        h("div", { style: { display: "flex", flexDirection: "column", gap: 12 } },
+          h(Radio.Group, {
+            value: state.viewMode, optionType: "button", buttonStyle: "solid",
+            onChange: (e) => enterViewMode(e.target.value),
+          },
+            h(Radio.Button, { value: "walk" }, "人视漫游"),
+            h(Radio.Button, { value: "drone" }, "无人机视角")
+          ),
           h(Button, {
-            icon: h(I.ReloadOutlined),
+            block: true, icon: h(I.ReloadOutlined),
             onClick: () => {
-              if (imported && threeApi) threeApi.fitCamera(threeApi.gltfRoot);
-              else renderer.setPreset("reset");
+              if (imported && threeApi) {
+                if (state.importedDefaultCamera) threeApi.applySceneCamera(state.importedDefaultCamera);
+                else threeApi.fitCamera(threeApi.gltfRoot);
+              } else {
+                renderer.setPreset("reset");
+              }
             },
-          }, "重置视角"),
-          h(Space, { size: 8 },
-            h("span", { style: { fontSize: 13, color: "#4E5969" } }, "显示构件标签"),
-            h(Switch, { checked: renderer.showLabels, onChange: (v) => { renderer.setShowLabels(v); uiTick(); } })
-          )
+          }, "重置视角")
         )
-      ),
-      h(Alert, {
-        type: "info", showIcon: true,
-        message: walk ? "漫游操作" : "视角操作",
-        description: imported
-          ? "已导入模型使用拖拽旋转、滚轮缩放、右键/Shift 平移（Orbit 控制）"
-          : walk
-          ? "W/A/S/D 键移动 · 鼠标拖拽转头 · 滚轮缩放"
-          : "鼠标拖拽旋转 · 滚轮缩放 · Shift+拖拽平移",
-      }),
-      imported
-        ? h(Alert, { type: "warning", showIcon: true, message: "展示模式", description: "已导入 SketchUp 模型为整体展示，不参与构件替换与算量；点选模型节点可查看名称。" })
-        : null,
-      h(Alert, { type: "success", showIcon: true, message: "3D 场景中点击构件 / 墙面 / 地面 / 顶面可选中并自动弹出对应面板" })
+      )
     );
   }
 
@@ -2797,43 +2809,14 @@
   }
 
   function RenderPanel() {
-    const [shot, setShot] = useState(null);
-    const [comment, setComment] = useState("");
-    return h("div", { style: { display: "flex", flexDirection: "column", gap: 16 } },
-      h(Card, { size: "small", title: "实时渲染截图" },
-        h(Button, {
-          type: "primary", block: true, icon: h(I.CameraOutlined), style: { marginBottom: 12 },
-          onClick: () => setShot(captureActiveCanvas()),
-        }, "截取当前渲染画面"),
-        shot
-          ? h("div", null,
-            h("img", { src: shot, style: { width: "100%", borderRadius: 4, border: "1px solid #E5E6EB" } }),
-            h(Input, { style: { marginTop: 10 }, placeholder: "对这张图添加评论…", value: comment, onChange: (e) => setComment(e.target.value) }),
-            h(Button, {
-              type: "primary", block: true, style: { marginTop: 8 },
-              onClick: () => {
-                const v = saveSnapshot(shot, comment.trim());
-                state.renderShots.push({ dataUrl: shot, comment: comment.trim(), time: nowTime(), version: v });
-                setShot(null);
-                setComment("");
-                uiTick();
-              },
-            }, "保存到选中的版本")
-          )
-          : h(Empty, { image: Empty.PRESENTED_IMAGE_SIMPLE, description: "尚未截图" })
-      ),
-      h(Card, { size: "small", title: `已保存的渲染图（${state.renderShots.length}）` },
-        state.renderShots.length === 0
-          ? h(Empty, { image: Empty.PRESENTED_IMAGE_SIMPLE, description: "暂无已保存的渲染图" })
-          : state.renderShots.map((s, i) => h(Space, { key: i, style: { width: "100%", marginBottom: 10 } },
-            h("img", { src: s.dataUrl, style: { width: 72, height: 48, objectFit: "cover", borderRadius: 4, border: "1px solid #E5E6EB" } }),
-            h("div", { style: { flex: 1 } },
-              h("div", { style: { fontSize: 13, fontWeight: 600, color: "#1D2129" } }, `v${s.version} · ${s.time}`),
-              h("div", { style: { fontSize: 12, color: "#86909C" } }, s.comment || "无评论")
-            )
-          ))
-      )
-    );
+    return h(Button, {
+      type: "primary", block: true, icon: h(I.CameraOutlined),
+      onClick: () => {
+        const shot = captureActiveCanvas();
+        saveShotToExportDir(shot);
+        toast("截图已保存", "已保存到导出文件目录");
+      },
+    }, "拍照");
   }
 
   function ExportPanel() {

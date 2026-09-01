@@ -64,6 +64,25 @@ const server = http.createServer(async (req, res) => {
       });
       return;
     }
+    if (req.method === "POST" && url.pathname.endsWith("/api/export-shot-save")) {
+      let name = (url.searchParams.get("name") || "截图.png").replace(/[^\w.\-\u4e00-\u9fa5]/g, "_");
+      if (!/\.png$/i.test(name)) name += ".png";
+      const chunks = [];
+      let total = 0;
+      req.on("data", (c) => {
+        chunks.push(c);
+        total += c.length;
+        if (total > 30 * 1024 * 1024) req.destroy();
+      });
+      req.on("end", () => {
+        const outDir = join(WEB_ROOT, "导出文件");
+        mkdirSync(outDir, { recursive: true });
+        writeFileSync(join(outDir, name), Buffer.concat(chunks));
+        res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("ok");
+      });
+      return;
+    }
     let pathname = decodeURIComponent(url.pathname);
     pathname = pathname.replace(/^\/+/, "");
     if (pathname === "favicon.ico") {

@@ -1,5 +1,7 @@
 import { chromium } from "playwright";
 import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 
 const url = "file:///D:/Work/Project/20260807_外高桥造船酒店内装项目/POC/%E6%BC%94%E7%A4%BA/index.html";
 const dir = "D:/Work/Project/20260807_外高桥造船酒店内装项目/POC/.poc_build";
@@ -12,6 +14,7 @@ await fs.writeFile(txt, "not a glb file");
 const browser = await chromium.launch({
   executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe",
   headless: true,
+  acceptDownloads: true,
 });
 const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
 const errors = [];
@@ -54,15 +57,18 @@ await page.waitForTimeout(300);
 report.raycast = await page.evaluate(() => window.__POC_APP__.getState().importedSelection);
 await page.screenshot({ path: `${dir}/glb_02_selected.png` });
 
-/* 3. 拍照并保存版本 */
+/* 3. 拍照：截图下载（file:// 下为浏览器下载） */
 await page.click('.nav-item:has-text("拍照")');
-await page.click('button:has-text("截取当前渲染画面")');
-await page.waitForTimeout(400);
-report.shotImg = (await page.locator(".ant-card", { hasText: "实时渲染截图" }).locator('img[src^="data:image/png"]').count()) > 0;
-await page.fill('input[placeholder*="对这张图添加评论"]', "导入模型展示截图");
-await page.click('button:has-text("保存到选中的版本")');
-await page.waitForTimeout(300);
-report.renderShots = await page.evaluate(() => window.__POC_APP__.getState().renderShots.length);
+const [shotDl] = await Promise.all([
+  page.waitForEvent("download"),
+  page.click('.panel-scroll button:has-text("拍照")'),
+]);
+const shotName = shotDl.suggestedFilename();
+const shotPath = path.join(os.tmpdir(), shotName);
+await shotDl.saveAs(shotPath);
+const shotStat = await fs.stat(shotPath);
+report.shot = { name: shotName, bytes: shotStat.size, isPng: shotName.endsWith(".png") };
+await fs.rm(shotPath, { force: true });
 
 /* 4. 浏览面板：人视漫游应禁用 */
 await page.click('.nav-item:has-text("浏览")');
