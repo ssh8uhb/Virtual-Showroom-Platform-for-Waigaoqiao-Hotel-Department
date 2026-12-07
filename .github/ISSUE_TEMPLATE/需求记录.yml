@@ -1,0 +1,46 @@
+name: 需求记录
+description: 记录新功能、体验优化或业务需求
+title: "[需求] "
+labels: []
+body:
+  - type: textarea
+    id: background
+    attributes:
+      label: 背景与目标
+      description: 这个需求要解决什么问题？
+      placeholder: 描述业务背景、当前痛点和期望目标。
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 需求内容
+      description: 请描述具体功能、交互或交付内容。
+      placeholder: 可以使用条目逐项描述。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收标准
+      description: 满足哪些条件可以认为需求完成？
+      placeholder: 列出可验证的验收条件。
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 优先级
+      options:
+        - 高
+        - 中
+        - 低
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: 参考资料
+      description: 可附上截图、文档、模型或其他链接。
+    validations:
+      required: false
